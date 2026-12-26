@@ -4561,17 +4561,18 @@ export default function App() {
       <div className="dialog-actions"><button className="outline-btn" onClick={() => setRotationDialog(null)}>{L('Cancelar', 'Cancel')}</button><button className="primary-btn" onClick={() => { const val = Number(rotationInput); if (Number.isFinite(val)) { if (rotationDialog === 'ring') setRingAngle(((val % 360) + 360) % 360); else if (rotationDialog === 'mirror') setMirrorAngle(((val % 180) + 180) % 180); else if (rotationDialog === 'orbital') setOrbitalAngle(((val % 360) + 360) % 360); else if (rotationDialog === 'arrow') setArrowAngle(((val % 360) + 360) % 360); else rotateSelectionByDegrees(val); } setRotationDialog(null); }}>{L('Aplicar', 'Apply')}</button></div>
     </div></div>}
     {quickImportOpen && <QuickImportModal lang={lang} hasExistingContent={drawing.atoms.length > 0 || drawing.notes.length > 0} onClose={() => setQuickImportOpen(false)} onImportQuery={handleSmartImportQuery} onImportFile={(f, mode) => openMolFile(f, mode)} />}
-    {cheatsheetOpen && <div className="modal-backdrop" onClick={() => setCheatsheetOpen(false)}><div className="dialog cheatsheet-dialog" onClick={(e) => e.stopPropagation()}><div className="dialog-head"><div><span className="eyebrow">{L('MANUAL RÁPIDO · ESTILO CHEMDRAW', 'QUICK REFERENCE · CHEMDRAW-STYLE')}</span><h2>{L('Atajos de teclado y trucos', 'Keyboard shortcuts & tips')}</h2></div><button onClick={() => setCheatsheetOpen(false)}>×</button></div>
+    {cheatsheetOpen && <div className="modal-backdrop" onClick={() => setCheatsheetOpen(false)}><div className="dialog cheatsheet-dialog" onClick={(e) => e.stopPropagation()}><div className="dialog-head"><div><span className="eyebrow">{L('MANUAL RÁPIDO · RADICRAFT', 'QUICK REFERENCE · RADICRAFT')}</span><h2>{L('Atajos de teclado y trucos', 'Keyboard shortcuts & tips')}</h2></div><button onClick={() => setCheatsheetOpen(false)}>×</button></div>
       <div className="cheatsheet-grid">
         <div className="cs-section">
-          <h3>{L('Herramientas', 'Tools')}</h3>
-          <div className="cs-row"><span><kbd>V</kbd> / <kbd>Q</kbd> / <kbd>E</kbd></span><span>{L('Selección / Lazo / Borrador', 'Select / Lasso / Eraser')}</span></div>
+          <h3>{L('Herramientas y dibujo', 'Tools & drawing')}</h3>
+          <div className="cs-row"><span><kbd>V</kbd> / <kbd>Q</kbd> / <kbd>E</kbd></span><span>{L('Selección / Lazo / Borrador continuo', 'Select / Lasso / Continuous eraser')}</span></div>
           <div className="cs-row"><span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></span><span>{L('Enlace sencillo / doble / triple', 'Single / double / triple bond')}</span></div>
           <div className="cs-row"><span><kbd>W</kbd> / <kbd>D</kbd> / <kbd>U</kbd></span><span>{L('Cuña sólida / discontinua / ondulada', 'Solid / hashed / wavy wedge')}</span></div>
           <div className="cs-row"><span><kbd>A</kbd> · <kbd>6</kbd> <kbd>5</kbd> <kbd>4</kbd></span><span>{L('Benceno · Ciclohexano / 5 / 4', 'Benzene · Cyclohexane / 5 / 4')}</span></div>
-          <div className="cs-row"><span><kbd>R</kbd> / <kbd>[</kbd> <kbd>]</kbd></span><span>{L('Rotar plantilla de anillo (+30° / 15° con Shift)', 'Rotate ring/arrow/cycle (+30° / 15° with Shift)')}</span></div>
-          <div className="cs-row"><span><kbd>Tab</kbd></span><span>{L('Diálogo de rotación personalizada (anillo o selección)', 'Custom rotation dialog (template or selection)')}</span></div>
-          <div className="cs-row"><span><kbd>G</kbd> / <kbd>T</kbd></span><span>{L('Cadena 2 clics (R/F cis/trans) / Texto', '2-click chain (R/F cis/trans) / Text')}</span></div>
+          <div className="cs-row"><span><kbd>G</kbd> / <kbd>T</kbd></span><span>{L('Cadena 2 clics (F/R cis/trans) / Texto', '2-click chain (F/R cis/trans) / Text')}</span></div>
+          <div className="cs-row"><span><kbd>R</kbd> / <kbd>[</kbd> <kbd>]</kbd></span><span>{L('Rotar anillo, flecha, ciclo, orbital o espejo (+30° · Shift 15°)', 'Rotate ring, arrow, cycle, orbital or mirror (+30° · Shift 15°)')}</span></div>
+          <div className="cs-row"><span><kbd>F</kbd></span><span>{L('Invertir flecha catalítica (lado/curvatura) o cis/trans', 'Flip catalytic arrow side/curvature or chain cis/trans')}</span></div>
+          <div className="cs-row"><span><kbd>Tab</kbd></span><span>{L('Ángulo personalizado (anillo, flecha, orbital, espejo o selección)', 'Custom angle dialog (ring, arrow, orbital, mirror or selection)')}</span></div>
         </div>
         <div className="cs-section">
           <h3>{L('Sobre átomo o enlace (Hover)', 'Hover atom or bond')}</h3>
@@ -4579,27 +4580,30 @@ export default function App() {
           <div className="cs-row"><span><kbd>L</kbd> / <kbd>R</kbd></span><span>{L('Cloro (Cl) / Bromo (Br)', 'Chlorine (Cl) / Bromine (Br)')}</span></div>
           <div className="cs-row"><span><kbd>K</kbd></span><span>{L('Añadir carbonilo (=O)', 'Add carbonyl (=O)')}</span></div>
           <div className="cs-row"><span><kbd>+</kbd> / <kbd>-</kbd></span><span>{L('Carga +1 / −1', 'Charge +1 / −1')}</span></div>
-          <div className="cs-row"><span><kbd>Enter</kbd> / {L('Doble clic', 'Double-click')}</span><span>{L('Escribir grupo libre (COOH, Boc…)', 'Type custom group (COOH, Boc…)')}</span></div>
+          <div className="cs-row"><span><kbd>Enter</kbd> / {L('Doble clic', 'Double-click')}</span><span>{L('Escribir grupo libre (COOH, Boc, Ph…)', 'Type custom group (COOH, Boc, Ph…)')}</span></div>
           <div className="cs-row"><span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> · <kbd>W</kbd> <kbd>D</kbd> <kbd>U</kbd></span><span>{L('Cambiar orden o cuña del enlace', 'Change bond order or stereo wedge')}</span></div>
           <div className="cs-row"><span><kbd>{L('Supr', 'Del')}</kbd></span><span>{L('Borrar elemento bajo el cursor', 'Delete element under cursor')}</span></div>
         </div>
         <div className="cs-section">
-          <h3>{L('Edición y navegación', 'Editing & navigation')}</h3>
+          <h3>{L('Edición, imanes y navegación', 'Editing, magnets & navigation')}</h3>
           <div className="cs-row"><span><kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Y</kbd></span><span>{L('Deshacer / Rehacer', 'Undo / Redo')}</span></div>
-          <div className="cs-row"><span><kbd>Ctrl+C</kbd> / <kbd>Ctrl+V</kbd></span><span>{L('Copiar / Pegar (o añadir SMILES)', 'Copy / Paste (or append SMILES)')}</span></div>
+          <div className="cs-row"><span><kbd>Ctrl+C</kbd> / <kbd>Ctrl+V</kbd></span><span>{L('Copiar / Pegar (o añadir SMILES/MOL)', 'Copy / Paste (or append SMILES/MOL)')}</span></div>
           <div className="cs-row"><span><kbd>Ctrl+D</kbd> / <kbd>Ctrl+A</kbd></span><span>{L('Duplicar / Seleccionar todo', 'Duplicate / Select all')}</span></div>
-          <div className="cs-row"><span><kbd>Ctrl+Shift+K</kbd></span><span>{L('Optimizar estructura 2D', 'Clean 2D structure')}</span></div>
-          <div className="cs-row"><span><kbd>Space</kbd> + {L('arrastrar', 'drag')}</span><span>{L('Mover el lienzo (Pan)', 'Pan canvas')}</span></div>
-          <div className="cs-row"><span><kbd>Ctrl</kbd>+{L('Rueda', 'Scroll')} / <kbd>Ctrl+0</kbd></span><span>{L('Zoom / Centrar al 100%', 'Zoom / Reset to 100%')}</span></div>
-          <div className="cs-row"><span><kbd>Shift</kbd> + {L('tirador', 'handle')}</span><span>{L('Rotación libre cada 15°', 'Snap rotation to 15°')}</span></div>
+          <div className="cs-row"><span><kbd>Ctrl+Shift+K</kbd></span><span>{L('Limpiar / optimizar estructura 2D', 'Clean / optimize 2D structure')}</span></div>
+          <div className="cs-row"><span><kbd>Alt</kbd> + {L('mover', 'move')}</span><span>{L('Desactivar imán (ciclos, orbitales, fusión)', 'Bypass magnetic snap (cycles, orbitals, fusion)')}</span></div>
+          <div className="cs-row"><span><kbd>Space</kbd> + {L('arrastrar', 'drag')}</span><span>{L('Mover el lienzo (Pan) · Ctrl+0 centrar 100%', 'Pan canvas · Ctrl+0 reset 100%')}</span></div>
+          <div className="cs-row"><span><kbd>Ctrl+,</kbd> / <kbd>Esc</kbd></span><span>{L('Opciones (temas/idioma) / Cancelar herramienta o 3D', 'Settings (themes/language) / Cancel tool or 3D')}</span></div>
+          <div className="cs-row"><span>{L('Clic en número', 'Click any number')}</span><span>{L('Teclear valor exacto (px, %, °) · Esquinas escalan', 'Type exact value (px, %, °) · Corners resize')}</span></div>
         </div>
         <div className="cs-section">
-          <h3>{L('Flujo profesional', 'Pro workflow')}</h3>
-          <div className="cs-row"><span><kbd>Ctrl+K</kbd></span><span>{L('Importar Nombre, CAS, SMILES, InChI', 'Import Name, CAS, SMILES, InChI')}</span></div>
+          <h3>{L('Química computacional y flujo pro', 'Comp-chem & pro workflow')}</h3>
+          <div className="cs-row"><span><kbd>Ctrl+K</kbd></span><span>{L('Importar Nombre, CAS, SMILES, InChI, PDB, CIF, CDXML', 'Import Name, CAS, SMILES, InChI, PDB, CIF, CDXML')}</span></div>
+          <div className="cs-row"><span>{L('Arrastrar .log/.out', 'Drop .log/.out')}</span><span>{L('Analizar Gaussian/ORCA + espectros IR y UV-Vis SVG', 'Analyze Gaussian/ORCA + vector IR & UV-Vis spectra')}</span></div>
+          <div className="cs-row"><span>{L('Ciclos catalíticos', 'Catalytic cycles')}</span><span>{L('Presets Suzuki y Heck + flechas divergente, convergente y E/S', 'Suzuki & Heck presets + divergent, convergent & in/out arrows')}</span></div>
+          <div className="cs-row"><span>{L('Estereoquímica', 'Stereochemistry')}</span><span>{L('Espejo en 1 clic, CIP R/S y detector de isómeros (2 mol.)', '1-click mirror, CIP R/S & isomer detector (2 mols)')}</span></div>
+          <div className="cs-row"><span>{L('Doble clic nota', 'Double-click note')}</span><span>{L('Editar flecha, orbital, texto enriquecido o LaTeX (\\ce{})', 'Edit arrow, orbital, rich text or LaTeX (\\ce{})')}</span></div>
           <div className="cs-row"><span><kbd>Ctrl+Shift+C</kbd></span><span>{L('Copiar PNG 600 DPI transparente', 'Copy transparent 600 DPI PNG')}</span></div>
-          <div className="cs-row"><span>{L('Doble clic flecha', 'Double-click arrow')}</span><span>{L('Condiciones arriba/abajo, ángulo, color', 'Top/bottom conditions, angle, color')}</span></div>
-          <div className="cs-row"><span>{L('Doble clic pestaña', 'Double-click tab')}</span><span>{L('Renombrar documento', 'Rename document')}</span></div>
-          <div className="cs-row"><span>{L('Arrastrar imagen', 'Drop image')}</span><span>{L('Cargar calco de fondo (no se exporta)', 'Load tracing overlay (not exported)')}</span></div>
+          <div className="cs-row"><span>{L('Arrastrar imagen', 'Drop image')}</span><span>{L('Calco de fondo (no se exporta) · Doble clic pestaña renombra', 'Tracing overlay (not exported) · Double-click tab renames')}</span></div>
           <div className="cs-row"><span><kbd>?</kbd> / <kbd>F1</kbd></span><span>{L('Abrir / cerrar este manual', 'Toggle this guide')}</span></div>
         </div>
       </div>
