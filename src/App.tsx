@@ -1313,26 +1313,30 @@ export default function App() {
     baseAngle: number,
     excludeNoteId?: string,
     bypass = false,
+    arcRadiusOverride?: number,
+    arcSweepDeg = 72,
   ): {
     x: number;
     y: number;
     angle: number;
     radius?: number;
+    flip?: boolean;
     snapped: boolean;
     snapKind?: 'center' | 'circle';
+    snapPoint?: { x: number; y: number };
     circleCenter?: { x: number; y: number; r: number };
   } => {
     if (bypass || (kind !== 'arc_converge' && kind !== 'arc_inout' && kind !== 'arc_arrow')) {
       return { x: p.x, y: p.y, angle: baseAngle, snapped: false };
     }
-    const arcs = drawing.notes.filter((n) => n.kind === 'arc_arrow' && n.id !== excludeNoteId);
+    const arcs = drawing.notes.filter((n) => n.kind === 'arc_arrow' && !n.flip && n.id !== excludeNoteId);
     if (!arcs.length) return { x: p.x, y: p.y, angle: baseAngle, snapped: false };
 
     let best: {
       distErr: number;
-      x: number;
-      y: number;
-      angle: number;
+      sx: number;
+      sy: number;
+      tangentDeg: number;
       radius: number;
       snapKind: 'center' | 'circle';
       circleCenter: { x: number; y: number; r: number };
@@ -1344,15 +1348,15 @@ export default function App() {
       const cx = arc.x - R * Math.sin(theta);
       const cy = arc.y + R * Math.cos(theta);
 
-      // Priority 1: dead-center snap on an arc_arrow's midpoint (ideal for convergent & entry/exit arrows)
+      // Priority 1: dead-center snap on an arc_arrow's midpoint
       const dMid = Math.hypot(p.x - arc.x, p.y - arc.y);
-      if ((kind === 'arc_converge' || kind === 'arc_inout') && dMid <= 24) {
+      if (dMid <= 24) {
         if (!best || dMid - 100 < best.distErr) {
           best = {
             distErr: dMid - 100,
-            x: arc.x,
-            y: arc.y,
-            angle: ((arc.angle ?? 0) % 360 + 360) % 360,
+            sx: arc.x,
+            sy: arc.y,
+            tangentDeg: ((arc.angle ?? 0) % 360 + 360) % 360,
             radius: R,
             snapKind: 'center',
             circleCenter: { x: cx, y: cy, r: R },
@@ -1374,9 +1378,9 @@ export default function App() {
         if (!best || radialErr < best.distErr) {
           best = {
             distErr: radialErr,
-            x: sx,
-            y: sy,
-            angle: tangentDeg,
+            sx,
+            sy,
+            tangentDeg,
             radius: R,
             snapKind: 'circle',
             circleCenter: { x: cx, y: cy, r: R },
@@ -1386,13 +1390,38 @@ export default function App() {
     }
 
     if (!best) return { x: p.x, y: p.y, angle: baseAngle, snapped: false };
+
+    // For arc_arrow snapped to a cycle: curve OUTWARD (divergent exit) starting tangentially at (sx, sy) in the cycle's direction
+    if (kind === 'arc_arrow') {
+      const r = Math.max(40, arcRadiusOverride ?? arrowLength);
+      const h = ((arcSweepDeg / 2) * Math.PI) / 180;
+      const x1 = -r * Math.sin(h);
+      const y1 = -r * (1 - Math.cos(h));
+      const rotDeg = ((best.tangentDeg - arcSweepDeg / 2) % 360 + 360) % 360;
+      const rot = (rotDeg * Math.PI) / 180;
+      const offX = x1 * Math.cos(rot) - y1 * Math.sin(rot);
+      const offY = x1 * Math.sin(rot) + y1 * Math.cos(rot);
+      return {
+        x: best.sx - offX,
+        y: best.sy - offY,
+        angle: rotDeg,
+        radius: r,
+        flip: true,
+        snapped: true,
+        snapKind: best.snapKind,
+        snapPoint: { x: best.sx, y: best.sy },
+        circleCenter: best.circleCenter,
+      };
+    }
+
     return {
-      x: best.x,
-      y: best.y,
-      angle: best.angle,
+      x: best.sx,
+      y: best.sy,
+      angle: best.tangentDeg,
       radius: best.radius,
       snapped: true,
       snapKind: best.snapKind,
+      snapPoint: { x: best.sx, y: best.sy },
       circleCenter: best.circleCenter,
     };
   };
@@ -1560,7 +1589,7 @@ export default function App() {
         cy: placeY - 40,
         length: isArrow ? arrowLength : 92,
         ...(isArrow ? { strokeWidth: arrowWidth } : {}),
-        ...(kind === 'arc_arrow' ? { radius: catSnap?.radius ?? Math.max(40, arrowLength), sweepDeg: 72 } : {}),
+        ...(kind === 'arc_arrow' ? { radius: catSnap?.radius ?? Math.max(40, arrowLength), sweepDeg: 72, flip: catSnap?.snapped ? Boolean(catSnap.flip) : arrowFlip } : {}),
         ...(kind === 'arc_converge' || kind === 'arc_inout' ? { flip: arrowFlip } : {}),
         angle: placeAngle,
         ...(kind === 'polymer' ? { subscript: 'n' } : {}),
@@ -1878,10 +1907,10 @@ export default function App() {
       setDrawing((d) => {
         const movedAtoms = d.atoms.filter((a) => selected.includes(a.id));
         const movedNotes = d.notes.filter((n) => selected.includes(n.id));
-        // Magnetic snap when dragging a single catalytic arrow (arc_converge, arc_inout or arc_arrow) near another catalytic arc
-        if (!movedAtoms.length && movedNotes.length === 1 && (movedNotes[0].kind === 'arc_converge' || movedNotes[0].kind === 'arc_inout' || movedNotes[0].kind === 'arc_arrow') && !event.altKey) {
+        // Magnetic snap when dragging a single catalytic side arrow (arc_converge, arc_inout, or divergent arc_arrow) near a cycle arc
+        if (!movedAtoms.length && movedNotes.length === 1 && (movedNotes[0].kind === 'arc_converge' || movedNotes[0].kind === 'arc_inout' || (movedNotes[0].kind === 'arc_arrow' && Boolean(movedNotes[0].flip))) && !event.altKey) {
           const catNote = movedNotes[0];
-          const snapped = computeCatalyticSnap(catNote.kind, p, catNote.angle ?? 0, catNote.id, false);
+          const snapped = computeCatalyticSnap(catNote.kind, p, catNote.angle ?? 0, catNote.id, false, catNote.radius, catNote.sweepDeg ?? 72);
           if (snapped.snapped) {
             dx = snapped.x - catNote.x;
             dy = snapped.y - catNote.y;
@@ -3403,8 +3432,8 @@ export default function App() {
       }
     }
 
-    // Flip catalytic side arrow (convergent / entry-exit) before placing (F)
-    if ((tool === 'arc_converge' || tool === 'arc_inout') && !atom && key === 'f') {
+    // Flip catalytic arrow curvature (convergent / entry-exit / arc) before placing (F)
+    if ((tool === 'arc_converge' || tool === 'arc_inout' || tool === 'arc_arrow') && !atom && key === 'f') {
       event.preventDefault();
       setArrowFlip((f) => !f);
       return;
@@ -3478,7 +3507,8 @@ export default function App() {
       } else if (n.kind === 'arc_arrow') {
         const R = n.radius ?? 115;
         const h = ((Math.max(12, Math.min(320, n.sweepDeg ?? 75)) / 2) * Math.PI) / 180;
-        const x1 = -R * Math.sin(h), y1 = R * (1 - Math.cos(h));
+        const fl = n.flip ? -1 : 1;
+        const x1 = -R * Math.sin(h), y1 = R * (1 - Math.cos(h)) * fl;
         const x2 = R * Math.sin(h), y2 = y1;
         const rad = ((n.angle ?? 0) * Math.PI) / 180;
         const c = Math.cos(rad), s = Math.sin(rad);
@@ -3769,7 +3799,7 @@ export default function App() {
           <div className="tool-group">
             <button className="group-toggle" onClick={() => toggleSection('reaction')}><span>{t('secReaction')}</span><span className="chev">{openSections.reaction ? '▾' : '▸'}</span></button>
             {openSections.reaction && <>
-              <div className="tool-grid">{(['arrow', 'arc_arrow', 'arc_converge', 'arc_inout', 'curved', 'fishhook', 'equilibrium', 'retro', 'plus', 'bracket'] as Tool[]).map((rt) => <button key={rt} title={({ arrow: L('Flecha (doble clic para condiciones)', 'Reaction arrow (double-click for conditions)'), arc_arrow: L('Flecha en arco circular (con imán a otros arcos catalíticos)', 'Circular arc arrow (snaps to catalytic cycles)'), arc_converge: L('Flecha convergente de ciclo (se imanta al ciclo en el mismo sentido · F invertir)', 'Convergent cycle arrow (snaps tangentially in cycle direction · F flip)'), arc_inout: L('Flecha de entrada/salida de ciclo (se une tangencialmente por el medio para reactivo → producto · F invertir)', 'Cycle entry/exit arrow (snaps tangentially at midpoint for reagent → product · F flip)'), equilibrium: L('Equilibrio', 'Equilibrium'), retro: L('Retrosíntesis', 'Retrosynthesis'), curved: L('Flecha curva (2 e⁻)', 'Curved arrow (2 e⁻)'), fishhook: L('Flecha radical (1 e⁻)', 'Fishhook radical arrow (1 e⁻)'), plus: L('Signo más', 'Plus sign'), bracket: L('Corchetes', 'Brackets') } as Partial<Record<Tool, string>>)[rt] ?? rt} className={`tool-button ${tool === rt ? 'active' : ''}`} onClick={() => setTool(rt)}><Icon name={rt}/></button>)}</div>
+              <div className="tool-grid">{(['arrow', 'arc_arrow', 'arc_converge', 'arc_inout', 'curved', 'fishhook', 'equilibrium', 'retro', 'plus', 'bracket'] as Tool[]).map((rt) => <button key={rt} title={({ arrow: L('Flecha (doble clic para condiciones)', 'Reaction arrow (double-click for conditions)'), arc_arrow: L('Flecha en arco circular / divergente (al acercarla a un ciclo sale hacia fuera tangencialmente · F invertir)', 'Circular / divergent arc arrow (snaps tangentially outward from catalytic cycles · F flip)'), arc_converge: L('Flecha convergente de ciclo (se imanta al ciclo en el mismo sentido · F invertir)', 'Convergent cycle arrow (snaps tangentially in cycle direction · F flip)'), arc_inout: L('Flecha de entrada/salida de ciclo (se une tangencialmente por el medio para reactivo → producto · F invertir)', 'Cycle entry/exit arrow (snaps tangentially at midpoint for reagent → product · F flip)'), equilibrium: L('Equilibrio', 'Equilibrium'), retro: L('Retrosíntesis', 'Retrosynthesis'), curved: L('Flecha curva (2 e⁻)', 'Curved arrow (2 e⁻)'), fishhook: L('Flecha radical (1 e⁻)', 'Fishhook radical arrow (1 e⁻)'), plus: L('Signo más', 'Plus sign'), bracket: L('Corchetes', 'Brackets') } as Partial<Record<Tool, string>>)[rt] ?? rt} className={`tool-button ${tool === rt ? 'active' : ''}`} onClick={() => setTool(rt)}><Icon name={rt}/></button>)}</div>
               <div className="subtool-config">
                 <div className="sp-label-row">
                   <span>{L('Largo flecha', 'Arrow length')}</span>
@@ -3946,11 +3976,13 @@ export default function App() {
                       const R = note.radius ?? 115;
                       const S = Math.max(12, Math.min(320, note.sweepDeg ?? 75));
                       const h = ((S / 2) * Math.PI) / 180;
-                      const x1 = -R * Math.sin(h), y1 = R * (1 - Math.cos(h));
+                      const fl = note.flip ? -1 : 1;
+                      const x1 = -R * Math.sin(h), y1 = R * (1 - Math.cos(h)) * fl;
                       const x2 = R * Math.sin(h), y2 = y1;
-                      const tx = Math.cos(h), ty = Math.sin(h);
+                      const tx = Math.cos(h), ty = Math.sin(h) * fl;
                       const nx = -ty, ny = tx;
-                      const arcD = `M${x1.toFixed(1)} ${y1.toFixed(1)} A${R} ${R} 0 ${S > 180 ? 1 : 0} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+                      const sweepFlag = fl > 0 ? 1 : 0;
+                      const arcD = `M${x1.toFixed(1)} ${y1.toFixed(1)} A${R} ${R} 0 ${S > 180 ? 1 : 0} ${sweepFlag} ${x2.toFixed(1)} ${y2.toFixed(1)}`;
                       const headD = `M${(x2 - tx * 9 - nx * 5).toFixed(1)} ${(y2 - ty * 9 - ny * 5).toFixed(1)} L${x2.toFixed(1)} ${y2.toFixed(1)} L${(x2 - tx * 9 + nx * 5).toFixed(1)} ${(y2 - ty * 9 + ny * 5).toFixed(1)}`;
                       return <><path d={arcD} fill="none" stroke="transparent" strokeWidth="14"/><path d={arcD} fill="none"/><path d={headD} fill="none"/></>;
                     })()}
@@ -4172,26 +4204,31 @@ export default function App() {
               const ang = catSnap?.snapped ? catSnap.angle : arrowAngle;
               const arcR = catSnap?.radius ?? Math.max(40, arrowLength);
               const arcH = (36 * Math.PI) / 180;
-              const ax1 = -arcR * Math.sin(arcH), ay1 = arcR * (1 - Math.cos(arcH));
+              const arcFl = (catSnap?.snapped && isArc ? Boolean(catSnap.flip) : arrowFlip) ? -1 : 1;
+              const ax1 = -arcR * Math.sin(arcH), ay1 = arcR * (1 - Math.cos(arcH)) * arcFl;
               const ax2 = arcR * Math.sin(arcH), ay2 = ay1;
-              const atx = Math.cos(arcH), aty = Math.sin(arcH);
+              const atx = Math.cos(arcH), aty = Math.sin(arcH) * arcFl;
+              const anx = -aty, any = atx;
+              const arcSweepFlag = arcFl > 0 ? 1 : 0;
               const fl = arrowFlip ? -1 : 1;
               const cx0 = -arrowLength * 0.82, cy0 = -arrowLength * 0.56 * fl;
               const cx2 = arrowLength * 0.34;
               const inOutGeo = isInOut ? getArcInOutGeometry(arrowLength, arrowFlip) : null;
+              const snapDotX = catSnap?.snapPoint?.x ?? px;
+              const snapDotY = catSnap?.snapPoint?.y ?? py;
               return (
                 <g pointerEvents="none">
                   {catSnap?.snapped && catSnap.circleCenter && (
                     <>
                       <circle cx={catSnap.circleCenter.x} cy={catSnap.circleCenter.y} r={catSnap.circleCenter.r} fill="none" stroke="#10b981" strokeWidth="1.1" strokeDasharray="4 4" opacity="0.45"/>
-                      <circle cx={px} cy={py} r={catSnap.snapKind === 'center' ? 5.5 : 4} fill="#10b981" fillOpacity="0.85" stroke="#ffffff" strokeWidth="1.5"/>
+                      <circle cx={snapDotX} cy={snapDotY} r={catSnap.snapKind === 'center' ? 5.5 : 4} fill="#10b981" fillOpacity="0.85" stroke="#ffffff" strokeWidth="1.5"/>
                     </>
                   )}
                   <g transform={`translate(${px} ${py}) rotate(${ang})`} stroke={catSnap?.snapped ? '#10b981' : '#5d6ee5'} strokeWidth={arrowWidth} strokeLinecap="round" strokeLinejoin="round" fill="none" opacity="0.72">
                     {isArc ? (
                       <>
-                        <path d={`M${ax1.toFixed(1)} ${ay1.toFixed(1)} A${arcR} ${arcR} 0 0 1 ${ax2.toFixed(1)} ${ay2.toFixed(1)}`}/>
-                        <path d={`M${(ax2 - atx * 9 + aty * 5).toFixed(1)} ${(ay2 - aty * 9 - atx * 5).toFixed(1)} L${ax2.toFixed(1)} ${ay2.toFixed(1)} L${(ax2 - atx * 9 - aty * 5).toFixed(1)} ${(ay2 - aty * 9 + atx * 5).toFixed(1)}`}/>
+                        <path d={`M${ax1.toFixed(1)} ${ay1.toFixed(1)} A${arcR} ${arcR} 0 0 ${arcSweepFlag} ${ax2.toFixed(1)} ${ay2.toFixed(1)}`}/>
+                        <path d={`M${(ax2 - atx * 9 - anx * 5).toFixed(1)} ${(ay2 - aty * 9 - any * 5).toFixed(1)} L${ax2.toFixed(1)} ${ay2.toFixed(1)} L${(ax2 - atx * 9 + anx * 5).toFixed(1)} ${(ay2 - aty * 9 + any * 5).toFixed(1)}`}/>
                       </>
                     ) : isConverge ? (
                       <>
@@ -4416,7 +4453,7 @@ export default function App() {
               <input type="range" min={36} max={260} step={4} value={Math.min(260, Math.max(36, editingNote.length ?? 92))} onChange={(e) => setEditingNote({ ...editingNote, length: Number(e.target.value) })} />
             </label>
           )}
-          {(editingNote.kind === 'arc_converge' || editingNote.kind === 'arc_inout') && (
+          {(editingNote.kind === 'arc_converge' || editingNote.kind === 'arc_inout' || editingNote.kind === 'arc_arrow') && (
             <label className="check-row" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
               <input type="checkbox" checked={Boolean(editingNote.flip)} onChange={(e) => setEditingNote({ ...editingNote, flip: e.target.checked })} />
               {L('Invertir lado (interior / exterior del ciclo)', 'Flip side (inner / outer side of cycle)')}
