@@ -57,8 +57,9 @@ function stripStereo(mol: any): string {
   }
 }
 
-export function detectIsomerRelation(molA: Drawing, molB: Drawing): IsomerRelation | null {
+export function detectIsomerRelation(molA: Drawing, molB: Drawing, lang: 'es' | 'en' = 'es'): IsomerRelation | null {
   if (!molA.atoms.length || !molB.atoms.length) return null;
+  const en = lang === 'en';
   try {
     const oclAny = OCL as unknown as { Molecule: { fromMolfile: (m: string) => any } };
     const mA = oclAny.Molecule.fromMolfile(drawingToMolfile(molA));
@@ -70,8 +71,8 @@ export function detectIsomerRelation(molA: Drawing, molB: Drawing): IsomerRelati
     if (fA && fB && fA !== fB) {
       return {
         kind: 'different',
-        label: 'Compuestos diferentes',
-        detail: `Distinta fórmula molecular (${fA} vs ${fB}).`,
+        label: en ? 'Different compounds' : 'Compuestos diferentes',
+        detail: en ? `Different molecular formula (${fA} vs ${fB}).` : `Distinta fórmula molecular (${fA} vs ${fB}).`,
         badgeColor: '#64748b',
       };
     }
@@ -83,8 +84,8 @@ export function detectIsomerRelation(molA: Drawing, molB: Drawing): IsomerRelati
     if (idA && idB && idA === idB) {
       return {
         kind: 'identical',
-        label: 'Idénticas (Homómeros)',
-        detail: 'Misma conectividad y misma configuración espacial (superponibles).',
+        label: en ? 'Identical (Homomers)' : 'Idénticas (Homómeros)',
+        detail: en ? 'Same connectivity and spatial configuration (superimposable).' : 'Misma conectividad y misma configuración espacial (superponibles).',
         badgeColor: '#10b981',
       };
     }
@@ -94,8 +95,8 @@ export function detectIsomerRelation(molA: Drawing, molB: Drawing): IsomerRelati
     if (flatA && flatB && flatA !== flatB) {
       return {
         kind: 'constitutional',
-        label: 'Isómeros constitucionales',
-        detail: `Misma fórmula (${fA}) pero distinta conectividad entre átomos.`,
+        label: en ? 'Constitutional isomers' : 'Isómeros constitucionales',
+        detail: en ? `Same formula (${fA}) with different atom connectivity.` : `Misma fórmula (${fA}) pero distinta conectividad entre átomos.`,
         badgeColor: '#f59e0b',
       };
     }
@@ -103,16 +104,16 @@ export function detectIsomerRelation(molA: Drawing, molB: Drawing): IsomerRelati
     if (idAMirror && idB && idAMirror === idB) {
       return {
         kind: 'enantiomers',
-        label: 'Enantiómeros',
-        detail: 'Imágenes especulares no superponibles (todos los centros quirales invertidos).',
+        label: en ? 'Enantiomers' : 'Enantiómeros',
+        detail: en ? 'Non-superimposable mirror images (all stereocenters inverted).' : 'Imágenes especulares no superponibles (todos los centros quirales invertidos).',
         badgeColor: '#6366f1',
       };
     }
 
     return {
       kind: 'diastereomers',
-      label: 'Diastereómeros',
-      detail: 'Misma conectividad, estereoisómeros que NO son imágenes especulares entre sí.',
+      label: en ? 'Diastereomers' : 'Diastereómeros',
+      detail: en ? 'Same connectivity; stereoisomers that are NOT mirror images.' : 'Misma conectividad, estereoisómeros que NO son imágenes especulares entre sí.',
       badgeColor: '#ec4899',
     };
   } catch {

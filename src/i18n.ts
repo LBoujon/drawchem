@@ -186,3 +186,183 @@ export type I18nKey = keyof typeof DICT.es;
 export function tr(lang: AppLang, key: I18nKey): string {
   return DICT[lang]?.[key] ?? DICT.es[key];
 }
+
+export function bi(lang: AppLang, es: string, en: string): string {
+  return lang === 'en' ? en : es;
+}
+
+const CATEGORY_EN: Record<string, string> = {
+  'Aromáticos / PAH': 'Aromatics / PAHs',
+  'Heterociclos': 'Heterocycles',
+  'Fusionados': 'Fused Rings',
+  'Azúcares y Ciclos': 'Sugars & Saturated Rings',
+  'Ácidos grasos': 'Fatty Acids',
+  'Inorgánicas': 'Inorganics',
+  'Organometálica': 'Organometallics',
+  'Disolventes · Polares próticos': 'Solvents · Polar Protic',
+  'Disolventes · Polares apróticos': 'Solvents · Polar Aprotic',
+  'Disolventes · Apolares': 'Solvents · Nonpolar',
+};
+
+export function trCategory(lang: AppLang, cat: string): string {
+  return lang === 'en' ? (CATEGORY_EN[cat] ?? cat) : cat;
+}
+
+const RING_NAME_EN: Record<string, string> = {
+  'Benceno': 'Benzene',
+  'Ciclohexano': 'Cyclohexane',
+  'Ciclohexano (silla)': 'Cyclohexane (chair)',
+  'Ciclopentano': 'Cyclopentane',
+  'Ciclobutano': 'Cyclobutane',
+  'Ciclopropano': 'Cyclopropane',
+  'Cicloheptano': 'Cycloheptane',
+  'Ciclooctano': 'Cyclooctane',
+  'Naftaleno': 'Naphthalene',
+  'Antraceno': 'Anthracene',
+  'Fenantreno': 'Phenanthrene',
+  'Pireno': 'Pyrene',
+  'Bifenilo': 'Biphenyl',
+  'Fluoreno': 'Fluorene',
+  'Carbazol': 'Carbazole',
+  'E-Estilbeno': 'E-Stilbene',
+  'Z-Estilbeno': 'Z-Stilbene',
+  'Piridina': 'Pyridine',
+  'Pirimidina': 'Pyrimidine',
+  'Pirazina': 'Pyrazine',
+  'Pirrol': 'Pyrrole',
+  'Furano': 'Furan',
+  'Tiofeno': 'Thiophene',
+  'Imidazol': 'Imidazole',
+  'Oxazol': 'Oxazole',
+  'Tiazol': 'Thiazole',
+  '1,2,3-Triazol': '1,2,3-Triazole',
+  '4H-Pirano': '4H-Pyran',
+  '2H-Pirano': '2H-Pyran',
+  'Piperidina': 'Piperidine',
+  'Morfolina': 'Morpholine',
+  'Indol': 'Indole',
+  'Benzofurano': 'Benzofuran',
+  'Benzotiofeno': 'Benzothiophene',
+  'Benzimidazol': 'Benzimidazole',
+  'Quinolina': 'Quinoline',
+  'Isoquinolina': 'Isoquinoline',
+  'Purina': 'Purine',
+  'Cumarina': 'Coumarin',
+  'Cromona': 'Chromone',
+  'Flavona': 'Flavone',
+  'Xantona': 'Xanthone',
+  'Acridina': 'Acridine',
+  'Decalina': 'Decalin',
+  'Norbornano': 'Norbornane',
+  'Adamantano': 'Adamantane',
+  'D-Glucopiranosa': 'D-Glucopyranose',
+  'D-Ribofuranosa': 'D-Ribofuranose',
+  'Núcleo Esteroide': 'Steroid Core',
+  'Ác. Láurico (C12:0)': 'Lauric acid (C12:0)',
+  'Ác. Mirístico (C14:0)': 'Myristic acid (C14:0)',
+  'Ác. Palmítico (C16:0)': 'Palmitic acid (C16:0)',
+  'Ác. Esteárico (C18:0)': 'Stearic acid (C18:0)',
+  'Ác. Oleico (C18:1 cis)': 'Oleic acid (C18:1 cis)',
+  'Ác. Linoleico (C18:2)': 'Linoleic acid (C18:2)',
+  'Ác. α-Linolénico (C18:3)': 'α-Linolenic acid (C18:3)',
+  'Ác. Araquidónico (C20:4)': 'Arachidonic acid (C20:4)',
+  'H₂O (Agua)': 'H₂O (Water)',
+  'H₃O⁺ (Hidronio)': 'H₃O⁺ (Hydronium)',
+  'OH⁻ (Hidróxido)': 'OH⁻ (Hydroxide)',
+  'O₃ (Ozono)': 'O₃ (Ozone)',
+  'Cisplatino': 'Cisplatin',
+  '2,2′-Bipiridina (bpy)': '2,2′-Bipyridine (bpy)',
+  '1,10-Fenantrolina': '1,10-Phenanthroline',
+  'Agua (H₂O)': 'Water (H₂O)',
+  'Metanol (MeOH)': 'Methanol (MeOH)',
+  'Etanol (EtOH)': 'Ethanol (EtOH)',
+  'Ác. acético (AcOH)': 'Acetic acid (AcOH)',
+  'Ác. fórmico (HCOOH)': 'Formic acid (HCOOH)',
+  'Etilenglicol': 'Ethylene glycol',
+  'Glicerol': 'Glycerol',
+  'Acetonitrilo (MeCN)': 'Acetonitrile (MeCN)',
+  'Acetona': 'Acetone',
+  '1,4-Dioxano': '1,4-Dioxane',
+  'Sulfolano': 'Sulfolane',
+  'Nitrometano (MeNO₂)': 'Nitromethane (MeNO₂)',
+  'Pentano': 'Pentane',
+  'Hexano': 'Hexane',
+  'Heptano': 'Heptane',
+  'Tolueno': 'Toluene',
+  'p-Xileno': 'p-Xylene',
+};
+
+export function trRingName(lang: AppLang, name: string): string {
+  if (lang !== 'en') return name;
+  if (RING_NAME_EN[name]) return RING_NAME_EN[name];
+  if (name.startsWith('Ciclo ')) return name.replace('Ciclo ', 'Ring ');
+  return name;
+}
+
+const PRESET_EN: Record<string, string> = {
+  'Presentación / Diapositivas': 'Presentation / Slides',
+  'Presentación Oscura': 'Dark Presentation',
+  'Libro de texto clásico': 'Classic Textbook',
+};
+
+export function trPresetName(lang: AppLang, name: string): string {
+  return lang === 'en' ? (PRESET_EN[name] ?? name) : name;
+}
+
+const SWATCH_EN: Record<string, string> = {
+  'Por defecto': 'Default',
+  'Rojo': 'Red',
+  'Azul': 'Blue',
+  'Verde': 'Green',
+  'Naranja': 'Orange',
+  'Morado': 'Purple',
+  'Sin halo': 'No halo',
+  'Rojo (Aceptor)': 'Red (Acceptor)',
+  'Azul (Donador)': 'Blue (Donor)',
+  'Ámbar': 'Amber',
+  'Violeta': 'Violet',
+  'Blanco puro': 'Pure white',
+  'Papel suave': 'Soft paper',
+  'Crema cálido': 'Warm cream',
+  'Gris claro': 'Light gray',
+  'Pizarra': 'Slate',
+  'Gris oscuro': 'Dark gray',
+  'Negro': 'Black',
+};
+
+export function trSwatches(lang: AppLang, swatches: Array<{ label: string; value: string }>): Array<{ label: string; value: string }> {
+  if (lang !== 'en') return swatches;
+  return swatches.map((s) => ({ ...s, label: SWATCH_EN[s.label] ?? s.label }));
+}
+
+const ORBITAL_SHORT_EN: Record<string, string> = {
+  'Par :': 'LP :',
+};
+
+const ORBITAL_TITLE_EN: Record<string, string> = {
+  lone_pair: 'Lone electron pair (:)',
+  radical: 'Unpaired electron / Radical (•)',
+  orbital_s: 's orbital (positive phase / shaded)',
+  orbital_s_empty: 's orbital (opposite phase / unshaded)',
+  orbital_p: 'p orbital (2 lobes with + / − phases)',
+  orbital_p_shaded: 'p orbital (both lobes shaded)',
+  orbital_p_empty: 'p orbital (both lobes unshaded)',
+  orbital_sp3: 'sp³ / sp² / sp hybrid orbital',
+  orbital_sp3_inv: 'sp³ hybrid orbital (inverted phase)',
+  orbital_lobe: 'Single shaded lobe (σ overlap)',
+  orbital_lobe_empty: 'Single unshaded lobe (σ* overlap)',
+  orbital_pi: 'Delocalized π cloud / double lobe',
+  orbital_dz2: 'd_z² orbital (axial lobes + torus)',
+  orbital_dx2y2: 'd_{x²−y²} orbital (4 lobes along axes)',
+  orbital_dxy: 'd_{xy} / d_{xz} / d_{yz} orbital (4 lobes at 45°)',
+  orbital_fz3: 'f_z³ orbital (axial + double torus)',
+  orbital_fxyz: 'f orbital (6 alternating lobes)',
+};
+
+export function trOrbitalShort(lang: AppLang, short: string): string {
+  return lang === 'en' ? (ORBITAL_SHORT_EN[short] ?? short) : short;
+}
+
+export function trOrbitalTitle(lang: AppLang, id: string, fallbackEs: string): string {
+  return lang === 'en' ? (ORBITAL_TITLE_EN[id] ?? fallbackEs) : fallbackEs;
+}

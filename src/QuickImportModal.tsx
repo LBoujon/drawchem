@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
 import { detectImportKind, type ImportKind } from './chemUtils';
+import { type AppLang, bi } from './i18n';
 
 type Props = {
+  lang?: AppLang;
   hasExistingContent: boolean;
   onClose: () => void;
   onImportQuery: (query: string, mode: 'append' | 'replace') => Promise<void>;
   onImportFile: (file: File, mode: 'append' | 'replace') => Promise<void>;
 };
 
-const KIND_LABELS: Record<ImportKind, string> = {
+const KIND_LABELS_ES: Record<ImportKind, string> = {
   mol: 'Bloque MOL V2000',
   inchi: 'InChI',
   inchikey: 'InChIKey (PubChem)',
@@ -18,7 +20,17 @@ const KIND_LABELS: Record<ImportKind, string> = {
   name: 'Nombre (PubChem / OPSIN / Cactus)',
 };
 
-export function QuickImportModal({ hasExistingContent, onClose, onImportQuery, onImportFile }: Props) {
+const KIND_LABELS_EN: Record<ImportKind, string> = {
+  mol: 'MOL V2000 Block',
+  inchi: 'InChI',
+  inchikey: 'InChIKey (PubChem)',
+  cas: 'CAS Number (PubChem)',
+  cid: 'PubChem CID',
+  smiles: 'SMILES',
+  name: 'Name (PubChem / OPSIN / Cactus)',
+};
+
+export function QuickImportModal({ lang = 'es', hasExistingContent, onClose, onImportQuery, onImportFile }: Props) {
   const [query, setQuery] = useState('');
   const [mode, setMode] = useState<'append' | 'replace'>(hasExistingContent ? 'append' : 'replace');
   const [suggestions, setSuggestions] = useState<string[]>([]);
@@ -69,24 +81,24 @@ export function QuickImportModal({ hasExistingContent, onClose, onImportQuery, o
       <div className="dialog quick-import-dialog" onClick={(e) => e.stopPropagation()}>
         <div className="dialog-head">
           <div>
-            <span className="eyebrow">IMPORTACIÓN INTELIGENTE · CTRL+K</span>
-            <h2>Añadir molécula o archivo</h2>
+            <span className="eyebrow">{bi(lang, 'IMPORTACIÓN INTELIGENTE · CTRL+K', 'SMART IMPORT · CTRL+K')}</span>
+            <h2>{bi(lang, 'Añadir molécula o archivo', 'Add molecule or file')}</h2>
           </div>
           <button onClick={onClose}>×</button>
         </div>
 
         <div className="import-mode-row">
           <button className={mode === 'append' ? 'active' : ''} onClick={() => setMode('append')}>
-            + Añadir al lienzo
+            {bi(lang, '+ Añadir al lienzo', '+ Append to canvas')}
           </button>
           <button className={mode === 'replace' ? 'active' : ''} onClick={() => setMode('replace')}>
-            Reemplazar lienzo
+            {bi(lang, 'Reemplazar lienzo', 'Replace canvas')}
           </button>
         </div>
 
         <label className="dialog-label">
-          Escribe un nombre, número CAS, SMILES, InChI, InChIKey o PubChem CID
-          {detected && <span className="detected-pill">{KIND_LABELS[detected]}</span>}
+          {bi(lang, 'Escribe un nombre, número CAS, SMILES, InChI, InChIKey o PubChem CID', 'Type a name, CAS number, SMILES, InChI, InChIKey, or PubChem CID')}
+          {detected && <span className="detected-pill">{(lang === 'en' ? KIND_LABELS_EN : KIND_LABELS_ES)[detected]}</span>}
         </label>
 
         <textarea
@@ -99,7 +111,7 @@ export function QuickImportModal({ hasExistingContent, onClose, onImportQuery, o
               void submit();
             }
           }}
-          placeholder="Ej: 50-78-2 · aspirina · coumarin 153 · c1ccccc1O · InChI=1S/... · CID 2244"
+          placeholder={bi(lang, 'Ej: 50-78-2 · aspirina · coumarin 153 · c1ccccc1O · InChI=1S/... · CID 2244', 'e.g. 50-78-2 · aspirin · coumarin 153 · c1ccccc1O · InChI=1S/... · CID 2244')}
           autoFocus
         />
 
@@ -115,7 +127,7 @@ export function QuickImportModal({ hasExistingContent, onClose, onImportQuery, o
         )}
 
         <label className="file-drop">
-          Abrir archivo (.mol, .sdf multi-mol, .cdxml, .xyz, .cif, .pdb, .log/.out Gaussian/ORCA, .json)
+          {bi(lang, 'Abrir archivo (.mol, .sdf multi-mol, .cdxml, .xyz, .cif, .pdb, .log/.out Gaussian/ORCA, .json)', 'Open file (.mol, multi-mol .sdf, .cdxml, .xyz, .cif, .pdb, Gaussian/ORCA .log/.out, .json)')}
           <input
             type="file"
             accept=".mol,.sdf,.cdxml,.xyz,.cif,.pdb,.log,.out,.com,.gjf,.inp,.json"
@@ -127,9 +139,9 @@ export function QuickImportModal({ hasExistingContent, onClose, onImportQuery, o
         </label>
 
         <div className="dialog-actions">
-          <button className="outline-btn" onClick={onClose}>Cancelar</button>
+          <button className="outline-btn" onClick={onClose}>{bi(lang, 'Cancelar', 'Cancel')}</button>
           <button className="primary-btn" disabled={!query.trim() || loading} onClick={() => void submit()}>
-            {loading ? 'Importando…' : mode === 'append' ? 'Añadir al lienzo' : 'Importar'}
+            {loading ? bi(lang, 'Importando…', 'Importing…') : mode === 'append' ? bi(lang, 'Añadir al lienzo', 'Add to canvas') : bi(lang, 'Importar', 'Import')}
           </button>
         </div>
       </div>

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Atom3D, calcDefaultMultiplicity } from './chemUtils';
+import { type AppLang, bi } from './i18n';
 
 type Engine = 'gaussian' | 'orca';
 type JobType = 'opt_freq' | 'opt' | 'sp' | 'tddft' | 'opt_s1' | 'nmr' | 'nbo';
@@ -7,6 +8,7 @@ type SolventModel = 'none' | 'smd' | 'pcm';
 type SpinStates = 'singlets' | 'triplets' | '50-50';
 
 type Props = {
+  lang?: AppLang;
   atoms: Atom3D[];
   defaultCharge: number;
   title: string;
@@ -23,18 +25,18 @@ const BASIS_SETS = [
   '6-31G(d,p)', '6-311+G(d,p)', '6-311++G(d,p)', 'def2-SVP', 'def2-TZVP', 'def2-TZVPP', 'cc-pVTZ', 'aug-cc-pVDZ',
 ];
 
-const SOLVENTS: Array<{ label: string; gaussian: string; orca: string }> = [
-  { label: 'Acetonitrilo (MeCN)', gaussian: 'Acetonitrile', orca: 'Acetonitrile' },
-  { label: 'Agua (H₂O)', gaussian: 'Water', orca: 'Water' },
-  { label: 'DMSO', gaussian: 'DimethylSulfoxide', orca: 'DMSO' },
-  { label: 'Diclorometano (DCM)', gaussian: 'Dichloromethane', orca: 'CH2Cl2' },
-  { label: 'THF', gaussian: 'TetraHydroFuran', orca: 'THF' },
-  { label: 'Tolueno', gaussian: 'Toluene', orca: 'Toluene' },
-  { label: 'Metanol (MeOH)', gaussian: 'Methanol', orca: 'Methanol' },
-  { label: 'Cloroformo (CHCl₃)', gaussian: 'Chloroform', orca: 'Chloroform' },
+const SOLVENTS: Array<{ labelEs: string; labelEn: string; gaussian: string; orca: string }> = [
+  { labelEs: 'Acetonitrilo (MeCN)', labelEn: 'Acetonitrile (MeCN)', gaussian: 'Acetonitrile', orca: 'Acetonitrile' },
+  { labelEs: 'Agua (H₂O)', labelEn: 'Water (H₂O)', gaussian: 'Water', orca: 'Water' },
+  { labelEs: 'DMSO', labelEn: 'DMSO', gaussian: 'DimethylSulfoxide', orca: 'DMSO' },
+  { labelEs: 'Diclorometano (DCM)', labelEn: 'Dichloromethane (DCM)', gaussian: 'Dichloromethane', orca: 'CH2Cl2' },
+  { labelEs: 'THF', labelEn: 'THF', gaussian: 'TetraHydroFuran', orca: 'THF' },
+  { labelEs: 'Tolueno', labelEn: 'Toluene', gaussian: 'Toluene', orca: 'Toluene' },
+  { labelEs: 'Metanol (MeOH)', labelEn: 'Methanol (MeOH)', gaussian: 'Methanol', orca: 'Methanol' },
+  { labelEs: 'Cloroformo (CHCl₃)', labelEn: 'Chloroform (CHCl₃)', gaussian: 'Chloroform', orca: 'Chloroform' },
 ];
 
-export function CompChemModal({ atoms, defaultCharge, title, onClose, onDownload, onCopy }: Props) {
+export function CompChemModal({ lang = 'es', atoms, defaultCharge, title, onClose, onDownload, onCopy }: Props) {
   const [engine, setEngine] = useState<Engine>('gaussian');
   const [jobType, setJobType] = useState<JobType>('tddft');
   const [functional, setFunctional] = useState('CAM-B3LYP');
@@ -150,8 +152,8 @@ export function CompChemModal({ atoms, defaultCharge, title, onClose, onDownload
       <div className="dialog compchem-dialog" onClick={(e) => e.stopPropagation()}>
         <div className="dialog-head">
           <div>
-            <span className="eyebrow">QUÍMICA COMPUTACIONAL · {atoms.length} ÁTOMOS (MMFF94 3D)</span>
-            <h2>Constructor de inputs Gaussian / ORCA</h2>
+            <span className="eyebrow">{bi(lang, `QUÍMICA COMPUTACIONAL · ${atoms.length} ÁTOMOS (MMFF94 3D)`, `COMPUTATIONAL CHEMISTRY · ${atoms.length} ATOMS (MMFF94 3D)`)}</span>
+            <h2>{bi(lang, 'Constructor de inputs Gaussian / ORCA', 'Gaussian / ORCA Input Builder')}</h2>
           </div>
           <button onClick={onClose}>×</button>
         </div>
@@ -163,53 +165,53 @@ export function CompChemModal({ atoms, defaultCharge, title, onClose, onDownload
 
         <div className="cc-grid">
           <label>
-            Tipo de cálculo
+            {bi(lang, 'Tipo de cálculo', 'Job type')}
             <select value={jobType} onChange={(e) => { setJobType(e.target.value as JobType); setCustomText(null); }}>
-              <option value="opt_freq">Optimización + Frecuencias (S₀)</option>
-              <option value="opt">Solo Optimización (S₀)</option>
-              <option value="sp">Single Point (Energía)</option>
-              <option value="tddft">TD-DFT (Absorción / Estados excitados)</option>
-              <option value="opt_s1">Optimización estado excitado (S₁ / Emisión)</option>
-              <option value="nmr">RMN (GIAO / Desplazamientos)</option>
-              <option value="nbo">Análisis NBO</option>
+              <option value="opt_freq">{bi(lang, 'Optimización + Frecuencias (S₀)', 'Optimization + Frequencies (S₀)')}</option>
+              <option value="opt">{bi(lang, 'Solo Optimización (S₀)', 'Optimization only (S₀)')}</option>
+              <option value="sp">{bi(lang, 'Single Point (Energía)', 'Single Point (Energy)')}</option>
+              <option value="tddft">{bi(lang, 'TD-DFT (Absorción / Estados excitados)', 'TD-DFT (Absorption / Excited states)')}</option>
+              <option value="opt_s1">{bi(lang, 'Optimización estado excitado (S₁ / Emisión)', 'Excited-state Optimization (S₁ / Emission)')}</option>
+              <option value="nmr">{bi(lang, 'RMN (GIAO / Desplazamientos)', 'NMR (GIAO / Chemical shifts)')}</option>
+              <option value="nbo">{bi(lang, 'Análisis NBO', 'NBO Analysis')}</option>
             </select>
           </label>
 
           <label>
-            Funcional DFT
+            {bi(lang, 'Funcional DFT', 'DFT Functional')}
             <select value={functional} onChange={(e) => { setFunctional(e.target.value); setCustomText(null); }}>
               {FUNCTIONALS.map((f) => <option key={f} value={f}>{f}</option>)}
             </select>
           </label>
 
           <label>
-            Conjunto de base
+            {bi(lang, 'Conjunto de base', 'Basis set')}
             <select value={basis} onChange={(e) => { setBasis(e.target.value); setCustomText(null); }}>
               {BASIS_SETS.map((b) => <option key={b} value={b}>{b}</option>)}
             </select>
           </label>
 
           <label>
-            Disolvente (modelo)
+            {bi(lang, 'Disolvente (modelo)', 'Solvent model')}
             <select value={solventModel} onChange={(e) => { setSolventModel(e.target.value as SolventModel); setCustomText(null); }}>
-              <option value="none">Fase gas (vacío)</option>
-              <option value="smd">SMD (recomendado)</option>
+              <option value="none">{bi(lang, 'Fase gas (vacío)', 'Gas phase (vacuum)')}</option>
+              <option value="smd">{bi(lang, 'SMD (recomendado)', 'SMD (recommended)')}</option>
               <option value="pcm">{engine === 'gaussian' ? 'PCM (IEFPCM)' : 'CPCM'}</option>
             </select>
           </label>
 
           {solventModel !== 'none' && (
             <label>
-              Disolvente
+              {bi(lang, 'Disolvente', 'Solvent')}
               <select value={solventIdx} onChange={(e) => { setSolventIdx(Number(e.target.value)); setCustomText(null); }}>
-                {SOLVENTS.map((s, idx) => <option key={s.label} value={idx}>{s.label}</option>)}
+                {SOLVENTS.map((s, idx) => <option key={s.labelEs} value={idx}>{bi(lang, s.labelEs, s.labelEn)}</option>)}
               </select>
             </label>
           )}
 
           <div className="cc-inline-pair">
             <label>
-              Carga
+              {bi(lang, 'Carga', 'Charge')}
               <input type="number" value={charge} onChange={(e) => {
                 const c = Number(e.target.value) || 0;
                 setCharge(c);
@@ -218,7 +220,7 @@ export function CompChemModal({ atoms, defaultCharge, title, onClose, onDownload
               }} />
             </label>
             <label>
-              Multiplicidad
+              {bi(lang, 'Multiplicidad', 'Multiplicity')}
               <input type="number" min={1} max={9} value={mult} onChange={(e) => { setMult(Math.max(1, Number(e.target.value) || 1)); setCustomText(null); }} />
             </label>
           </div>
@@ -236,42 +238,42 @@ export function CompChemModal({ atoms, defaultCharge, title, onClose, onDownload
 
           <label className="cc-check">
             <input type="checkbox" checked={dispersion} onChange={(e) => { setDispersion(e.target.checked); setCustomText(null); }} />
-            Dispersión D3BJ
+            {bi(lang, 'Dispersión D3BJ', 'D3BJ Dispersion')}
           </label>
         </div>
 
         {isTd && (
           <div className="cc-td-box">
-            <div className="cc-td-title">Opciones de Estados Excitados (TD-DFT)</div>
+            <div className="cc-td-title">{bi(lang, 'Opciones de Estados Excitados (TD-DFT)', 'Excited State Options (TD-DFT)')}</div>
             <div className="cc-grid">
               <label>
-                Nº estados (nstates/nroots)
+                {bi(lang, 'Nº estados (nstates/nroots)', '# of states (nstates/nroots)')}
                 <input type="number" min={1} max={50} value={nstates} onChange={(e) => { setNstates(Math.max(1, Number(e.target.value) || 10)); setCustomText(null); }} />
               </label>
               <label>
-                Estado objetivo (root)
+                {bi(lang, 'Estado objetivo (root)', 'Target state (root)')}
                 <input type="number" min={1} max={nstates} value={root} onChange={(e) => { setRoot(Math.max(1, Number(e.target.value) || 1)); setCustomText(null); }} />
               </label>
               <label>
-                Espín
+                {bi(lang, 'Espín', 'Spin')}
                 <select value={spinStates} onChange={(e) => { setSpinStates(e.target.value as SpinStates); setCustomText(null); }}>
-                  <option value="singlets">Singletes (Sₙ)</option>
-                  <option value="triplets">Tripletes (Tₙ)</option>
-                  <option value="50-50">Singletes + Tripletes (50-50)</option>
+                  <option value="singlets">{bi(lang, 'Singletes (Sₙ)', 'Singlets (Sₙ)')}</option>
+                  <option value="triplets">{bi(lang, 'Tripletes (Tₙ)', 'Triplets (Tₙ)')}</option>
+                  <option value="50-50">{bi(lang, 'Singletes + Tripletes (50-50)', 'Singlets + Triplets (50-50)')}</option>
                 </select>
               </label>
               <label className="cc-check">
                 <input type="checkbox" checked={useTda} onChange={(e) => { setUseTda(e.target.checked); setCustomText(null); }} />
-                Aproximación TDA
+                {bi(lang, 'Aproximación TDA', 'TDA approximation')}
               </label>
               <label className="cc-check">
                 <input type="checkbox" checked={wantNto} onChange={(e) => { setWantNto(e.target.checked); setCustomText(null); }} />
-                Calcular NTOs (orbitales de transición)
+                {bi(lang, 'Calcular NTOs (orbitales de transición)', 'Compute NTOs (transition orbitals)')}
               </label>
               {engine === 'orca' && (
                 <label className="cc-check">
                   <input type="checkbox" checked={wantSoc} onChange={(e) => { setWantSoc(e.target.checked); setCustomText(null); }} />
-                  Acoplamiento espín-órbita (DOSOC / ISC)
+                  {bi(lang, 'Acoplamiento espín-órbita (DOSOC / ISC)', 'Spin-orbit coupling (DOSOC / ISC)')}
                 </label>
               )}
             </div>
@@ -288,11 +290,11 @@ export function CompChemModal({ atoms, defaultCharge, title, onClose, onDownload
 
         <div className="dialog-actions">
           {customText !== null && (
-            <button className="outline-btn" onClick={() => setCustomText(null)}>Regenerar</button>
+            <button className="outline-btn" onClick={() => setCustomText(null)}>{bi(lang, 'Regenerar', 'Regenerate')}</button>
           )}
-          <button className="outline-btn" onClick={() => onCopy(textValue)}>Copiar input</button>
+          <button className="outline-btn" onClick={() => onCopy(textValue)}>{bi(lang, 'Copiar input', 'Copy input')}</button>
           <button className="primary-btn" onClick={() => onDownload(`${safeTitle}_${jobType}.${ext}`, textValue)}>
-            Descargar .{ext}
+            {bi(lang, `Descargar .${ext}`, `Download .${ext}`)}
           </button>
         </div>
       </div>

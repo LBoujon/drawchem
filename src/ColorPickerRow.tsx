@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { AppLang } from './i18n';
 
 type Swatch = { label: string; value: string };
 
@@ -7,12 +8,13 @@ type Props = {
   swatches: Swatch[];
   value: string;
   isHalo?: boolean;
+  lang?: AppLang;
   onChange: (hex: string) => void;
 };
 
 const HEX_RE = /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$/;
 
-export function ColorPickerRow({ label, swatches, value, isHalo, onChange }: Props) {
+export function ColorPickerRow({ label, swatches, value, isHalo, lang = 'es', onChange }: Props) {
   const [hexDraft, setHexDraft] = useState(value || '#4f46e5');
 
   useEffect(() => {
@@ -41,7 +43,7 @@ export function ColorPickerRow({ label, swatches, value, isHalo, onChange }: Pro
               {!sw.value && '×'}
             </button>
           ))}
-          <label className="spectrum-trigger" title="Elegir color en espectro">
+          <label className="spectrum-trigger" title={lang === 'en' ? 'Pick color from spectrum' : 'Elegir color en espectro'}>
             <input
               type="color"
               value={pickerVal}
@@ -76,7 +78,7 @@ export function ColorPickerRow({ label, swatches, value, isHalo, onChange }: Pro
             if (HEX_RE.test(normalized)) onChange(normalized);
           }}
         >
-          Aplicar
+          {lang === 'en' ? 'Apply' : 'Aplicar'}
         </button>
       </div>
     </div>

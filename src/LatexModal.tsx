@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { getCachedLatexSvg, renderLatexToSvgAsync, type LatexSvgResult } from './latexSvg';
 import { ColorPickerRow } from './ColorPickerRow';
 import { EditableNumber } from './EditableNumber';
+import { type AppLang, bi } from './i18n';
 
 type Swatch = { label: string; value: string };
 
 type Props = {
+  lang?: AppLang;
   initialTex: string;
   initialSize: number;
   initialColor: string;
@@ -30,7 +32,7 @@ const QUICK_SNIPPETS: Array<{ label: string; insert: string }> = [
   { label: '°C', insert: '^\\circ\\text{C}' },
 ];
 
-export function LatexModal({ initialTex, initialSize, initialColor, swatches, isEdit, onClose, onSave }: Props) {
+export function LatexModal({ lang = 'es', initialTex, initialSize, initialColor, swatches, isEdit, onClose, onSave }: Props) {
   const [tex, setTex] = useState(initialTex);
   const [fontSize, setFontSize] = useState(initialSize || 18);
   const [color, setColor] = useState(initialColor);
@@ -95,8 +97,8 @@ export function LatexModal({ initialTex, initialSize, initialColor, swatches, is
       <div className="dialog latex-dialog" onClick={(e) => e.stopPropagation()}>
         <div className="dialog-head">
           <div>
-            <span className="eyebrow">MODO ECUACIÓN LATEX · VECTORIAL SVG (SOPORTA \ce{'{}'})</span>
-            <h2>{isEdit ? 'Editar ecuación LaTeX' : 'Insertar ecuación LaTeX'}</h2>
+            <span className="eyebrow">{bi(lang, 'MODO ECUACIÓN LATEX · VECTORIAL SVG (SOPORTA \\ce{})', 'LATEX EQUATION MODE · VECTOR SVG (SUPPORTS \\ce{})')}</span>
+            <h2>{isEdit ? bi(lang, 'Editar ecuación LaTeX', 'Edit LaTeX equation') : bi(lang, 'Insertar ecuación LaTeX', 'Insert LaTeX equation')}</h2>
           </div>
           <button onClick={onClose}>×</button>
         </div>
@@ -104,7 +106,7 @@ export function LatexModal({ initialTex, initialSize, initialColor, swatches, is
         <div className="latex-preview-box" style={{ color: color || 'var(--ink)' }}>
           {tex.trim() ? (
             loading && !rendered.innerSvg ? (
-              <span className="latex-placeholder">Cargando motor LaTeX…</span>
+              <span className="latex-placeholder">{bi(lang, 'Cargando motor LaTeX…', 'Loading LaTeX engine…')}</span>
             ) : rendered.error ? (
               <span className="latex-error">{rendered.error}</span>
             ) : (
@@ -117,11 +119,11 @@ export function LatexModal({ initialTex, initialSize, initialColor, swatches, is
               />
             )
           ) : (
-            <span className="latex-placeholder">Vista previa en tiempo real…</span>
+            <span className="latex-placeholder">{bi(lang, 'Vista previa en tiempo real…', 'Live preview…')}</span>
           )}
         </div>
 
-        <label className="dialog-label">Código LaTeX (soporta AMS y química <code>\ce{'{H2O -> H+ + OH-}'}</code>)</label>
+        <label className="dialog-label">{bi(lang, 'Código LaTeX (soporta AMS y química', 'LaTeX code (supports AMS & chemistry')} <code>\ce{'{H2O -> H+ + OH-}'}</code>)</label>
         <textarea
           ref={taRef}
           rows={3}
@@ -133,7 +135,7 @@ export function LatexModal({ initialTex, initialSize, initialColor, swatches, is
               submit();
             }
           }}
-          placeholder="Ej: \Delta G^\ddagger = -RT \ln K  o  \ce{S0 ->[h\nu] S1 ->[\text{ISC}] T1}"
+          placeholder={bi(lang, 'Ej: \\Delta G^\\ddagger = -RT \\ln K  o  \\ce{S0 ->[h\\nu] S1 ->[\\text{ISC}] T1}', 'e.g. \\Delta G^\\ddagger = -RT \\ln K  or  \\ce{S0 ->[h\\nu] S1 ->[\\text{ISC}] T1}')}
           autoFocus
           spellCheck={false}
         />
@@ -148,16 +150,16 @@ export function LatexModal({ initialTex, initialSize, initialColor, swatches, is
 
         <div className="latex-controls">
           <label className="gp-field" style={{ marginTop: 10 }}>
-            <span>Tamaño: <EditableNumber value={fontSize} min={8} max={72} suffix=" px" onChange={setFontSize} /></span>
+            <span>{bi(lang, 'Tamaño:', 'Size:')} <EditableNumber lang={lang} value={fontSize} min={8} max={72} suffix=" px" onChange={setFontSize} /></span>
             <input type="range" min={12} max={40} step={1} value={Math.min(40, Math.max(12, fontSize))} onChange={(e) => setFontSize(Number(e.target.value))} />
           </label>
-          <ColorPickerRow label="Color" swatches={swatches} value={color} onChange={setColor} />
+          <ColorPickerRow lang={lang} label={bi(lang, 'Color', 'Color')} swatches={swatches} value={color} onChange={setColor} />
         </div>
 
         <div className="dialog-actions">
-          <button className="outline-btn" onClick={onClose}>Cancelar</button>
+          <button className="outline-btn" onClick={onClose}>{bi(lang, 'Cancelar', 'Cancel')}</button>
           <button className="primary-btn" disabled={!tex.trim() || Boolean(rendered.error)} onClick={submit}>
-            {isEdit ? 'Guardar ecuación' : 'Insertar en lienzo (Ctrl+Enter)'}
+            {isEdit ? bi(lang, 'Guardar ecuación', 'Save equation') : bi(lang, 'Insertar en lienzo (Ctrl+Enter)', 'Insert on canvas (Ctrl+Enter)')}
           </button>
         </div>
       </div>

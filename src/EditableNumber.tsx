@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { AppLang } from './i18n';
 
 type Props = {
   value: number;
@@ -7,10 +8,11 @@ type Props = {
   step?: number;
   suffix?: string;
   decimals?: number;
+  lang?: AppLang;
   onChange: (next: number) => void;
 };
 
-export function EditableNumber({ value, min = 0, max = 999, step = 1, suffix = '', decimals = 0, onChange }: Props) {
+export function EditableNumber({ value, min = 0, max = 999, step = 1, suffix = '', decimals = 0, lang = 'es', onChange }: Props) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
 
@@ -54,7 +56,7 @@ export function EditableNumber({ value, min = 0, max = 999, step = 1, suffix = '
     <button
       type="button"
       className="editable-num-btn"
-      title="Clic para teclear un valor exacto"
+      title={lang === 'en' ? 'Click to type an exact value' : 'Clic para teclear un valor exacto'}
       onClick={(e) => { e.stopPropagation(); start(); }}
     >
       {decimals > 0 ? value.toFixed(decimals) : Math.round(value)}{suffix}

@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Atom3D, COVALENT_RADII, CPK_COLORS, buildGaussianCom, buildZMatrix } from './chemUtils';
+import { type AppLang, bi } from './i18n';
 
 type Props = {
+  lang?: AppLang;
   atoms: Atom3D[];
   totalCharge: number;
   title: string;
@@ -13,7 +15,7 @@ type Props = {
   onOpenCompChem?: () => void;
 };
 
-export function Viewer3DModal({ atoms, totalCharge, title, onClose, onDownloadXyz, onDownloadZmat, onCopyZmat, onDownloadGaussian, onOpenCompChem }: Props) {
+export function Viewer3DModal({ lang = 'es', atoms, totalCharge, title, onClose, onDownloadXyz, onDownloadZmat, onCopyZmat, onDownloadGaussian, onOpenCompChem }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [viewMode, setViewMode] = useState<'3d' | 'zmat'>('3d');
   const [rot, setRot] = useState({ x: 0.35, y: 0.55 });
@@ -129,7 +131,7 @@ export function Viewer3DModal({ atoms, totalCharge, title, onClose, onDownloadXy
       const a = atoms[picked[0]], b = atoms[picked[1]];
       if (!a || !b) return '';
       const d = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-      return `Distancia ${a.element}${picked[0] + 1}–${b.element}${picked[1] + 1}: ${d.toFixed(3)} Å`;
+      return `${bi(lang, 'Distancia', 'Distance')} ${a.element}${picked[0] + 1}–${b.element}${picked[1] + 1}: ${d.toFixed(3)} Å`;
     }
     if (picked.length === 3) {
       const a = atoms[picked[0]], b = atoms[picked[1]], c = atoms[picked[2]];
@@ -139,24 +141,24 @@ export function Viewer3DModal({ atoms, totalCharge, title, onClose, onDownloadXy
       const dot = v1[0] * v2[0] + v1[1] * v2[1] + v1[2] * v2[2];
       const n1 = Math.hypot(...v1) || 1, n2 = Math.hypot(...v2) || 1;
       const ang = (Math.acos(Math.max(-1, Math.min(1, dot / (n1 * n2)))) * 180) / Math.PI;
-      return `Ángulo ${a.element}${picked[0] + 1}–${b.element}${picked[1] + 1}–${c.element}${picked[2] + 1}: ${ang.toFixed(1)}°`;
+      return `${bi(lang, 'Ángulo', 'Angle')} ${a.element}${picked[0] + 1}–${b.element}${picked[1] + 1}–${c.element}${picked[2] + 1}: ${ang.toFixed(1)}°`;
     }
-    return 'Arrastra para rotar · Rueda para zoom · Clic en 2–3 átomos para medir';
-  }, [picked, atoms]);
+    return bi(lang, 'Arrastra para rotar · Rueda para zoom · Clic en 2–3 átomos para medir', 'Drag to rotate · Scroll to zoom · Click 2–3 atoms to measure');
+  }, [picked, atoms, lang]);
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="dialog viewer-3d-dialog" onClick={(e) => e.stopPropagation()}>
         <div className="dialog-head">
           <div>
-            <span className="eyebrow">CONFORMERO 3D · MMFF94</span>
-            <h2>Vista previa 3D ({atoms.length} átomos)</h2>
+            <span className="eyebrow">{bi(lang, 'CONFORMERO 3D · MMFF94', '3D CONFORMER · MMFF94')}</span>
+            <h2>{bi(lang, `Vista previa 3D (${atoms.length} átomos)`, `3D Preview (${atoms.length} atoms)`)}</h2>
           </div>
           <button onClick={onClose}>×</button>
         </div>
         <div className="cc-tabs" style={{ marginBottom: 10 }}>
-          <button className={viewMode === '3d' ? 'active' : ''} onClick={() => setViewMode('3d')}>Vista 3D interactiva</button>
-          <button className={viewMode === 'zmat' ? 'active' : ''} onClick={() => setViewMode('zmat')}>Z-Matrix (coordenadas internas)</button>
+          <button className={viewMode === '3d' ? 'active' : ''} onClick={() => setViewMode('3d')}>{bi(lang, 'Vista 3D interactiva', 'Interactive 3D view')}</button>
+          <button className={viewMode === 'zmat' ? 'active' : ''} onClick={() => setViewMode('zmat')}>{bi(lang, 'Z-Matrix (coordenadas internas)', 'Z-Matrix (internal coordinates)')}</button>
         </div>
         {viewMode === '3d' ? (
           <>
@@ -202,17 +204,17 @@ export function Viewer3DModal({ atoms, totalCharge, title, onClose, onDownloadXy
         )}
         <div className="dialog-actions">
           {viewMode === '3d' ? (
-            <button className="outline-btn" onClick={() => { setRot({ x: 0.35, y: 0.55 }); setZoom(1); setPicked([]); }}>Reset vista</button>
+            <button className="outline-btn" onClick={() => { setRot({ x: 0.35, y: 0.55 }); setZoom(1); setPicked([]); }}>{bi(lang, 'Reset vista', 'Reset view')}</button>
           ) : (
-            onCopyZmat && <button className="outline-btn" onClick={() => onCopyZmat(zmatText)}>Copiar Z-Matrix</button>
+            onCopyZmat && <button className="outline-btn" onClick={() => onCopyZmat(zmatText)}>{bi(lang, 'Copiar Z-Matrix', 'Copy Z-Matrix')}</button>
           )}
           {onOpenCompChem ? (
             <button className="outline-btn" onClick={onOpenCompChem}>Gaussian / ORCA…</button>
           ) : (
-            <button className="outline-btn" onClick={() => onDownloadGaussian(buildGaussianCom(atoms, totalCharge, title))}>Descargar .com</button>
+            <button className="outline-btn" onClick={() => onDownloadGaussian(buildGaussianCom(atoms, totalCharge, title))}>{bi(lang, 'Descargar .com', 'Download .com')}</button>
           )}
-          {onDownloadZmat && <button className="outline-btn" onClick={() => onDownloadZmat(zmatText)}>Descargar .zmat</button>}
-          <button className="primary-btn" onClick={onDownloadXyz}>Descargar .xyz</button>
+          {onDownloadZmat && <button className="outline-btn" onClick={() => onDownloadZmat(zmatText)}>{bi(lang, 'Descargar .zmat', 'Download .zmat')}</button>}
+          <button className="primary-btn" onClick={onDownloadXyz}>{bi(lang, 'Descargar .xyz', 'Download .xyz')}</button>
         </div>
       </div>
     </div>

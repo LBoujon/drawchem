@@ -1767,10 +1767,14 @@ export function calcMsAdducts(exactMass: number) {
   };
 }
 
-export function validateDrawingStructure(drawing: Drawing, invalidValenceIds: string[]): string[] {
+export function validateDrawingStructure(drawing: Drawing, invalidValenceIds: string[], lang: 'es' | 'en' = 'es'): string[] {
   const warnings: string[] = [];
   if (invalidValenceIds.length > 0) {
-    warnings.push(`${invalidValenceIds.length} átomo(s) con valencia inusual`);
+    warnings.push(
+      lang === 'en'
+        ? `${invalidValenceIds.length} atom(s) with unusual valence`
+        : `${invalidValenceIds.length} átomo(s) con valencia inusual`,
+    );
   }
   let overlaps = 0;
   for (let i = 0; i < drawing.atoms.length; i += 1) {
@@ -1780,7 +1784,13 @@ export function validateDrawingStructure(drawing: Drawing, invalidValenceIds: st
       }
     }
   }
-  if (overlaps > 0) warnings.push(`${overlaps} par(es) de átomos superpuestos`);
+  if (overlaps > 0) {
+    warnings.push(
+      lang === 'en'
+        ? `${overlaps} overlapping atom pair(s)`
+        : `${overlaps} par(es) de átomos superpuestos`,
+    );
+  }
   const seenEdges = new Set<string>();
   let dupBonds = 0;
   for (const b of drawing.bonds) {
@@ -1788,6 +1798,12 @@ export function validateDrawingStructure(drawing: Drawing, invalidValenceIds: st
     if (seenEdges.has(key)) dupBonds += 1;
     else seenEdges.add(key);
   }
-  if (dupBonds > 0) warnings.push(`${dupBonds} enlace(s) duplicado(s)`);
+  if (dupBonds > 0) {
+    warnings.push(
+      lang === 'en'
+        ? `${dupBonds} duplicate bond(s)`
+        : `${dupBonds} enlace(s) duplicado(s)`,
+    );
+  }
   return warnings;
 }

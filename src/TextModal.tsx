@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { ColorPickerRow } from './ColorPickerRow';
 import { EditableNumber } from './EditableNumber';
+import { type AppLang, bi } from './i18n';
 
 export type RichTextStyle = {
   text: string;
@@ -16,6 +17,7 @@ export type RichTextStyle = {
 type Swatch = { label: string; value: string };
 
 type Props = {
+  lang?: AppLang;
   initial: RichTextStyle;
   swatches: Swatch[];
   isEdit: boolean;
@@ -24,11 +26,11 @@ type Props = {
 };
 
 const FONT_OPTIONS = [
-  { label: 'Arial / Helvetica (ACS)', value: 'Arial, Helvetica, sans-serif' },
-  { label: 'Times New Roman (Serif)', value: 'Times New Roman, Georgia, serif' },
-  { label: 'DM Sans (Moderna)', value: "'DM Sans', Inter, sans-serif" },
-  { label: 'Inter', value: 'Inter, Arial, sans-serif' },
-  { label: 'Monoespaciada (Código)', value: 'ui-monospace, SFMono-Regular, Consolas, monospace' },
+  { labelEs: 'Arial / Helvetica (ACS)', labelEn: 'Arial / Helvetica (ACS)', value: 'Arial, Helvetica, sans-serif' },
+  { labelEs: 'Times New Roman (Serif)', labelEn: 'Times New Roman (Serif)', value: 'Times New Roman, Georgia, serif' },
+  { labelEs: 'DM Sans (Moderna)', labelEn: 'DM Sans (Modern)', value: "'DM Sans', Inter, sans-serif" },
+  { labelEs: 'Inter', labelEn: 'Inter', value: 'Inter, Arial, sans-serif' },
+  { labelEs: 'Monoespaciada (Código)', labelEn: 'Monospace (Code)', value: 'ui-monospace, SFMono-Regular, Consolas, monospace' },
 ];
 
 const QUICK_SYMBOLS = ['°C', 'Δ', 'hν', '→', '⇄', '±', 'μ', 'λ', '‡', '·', 'α', 'β'];
@@ -65,7 +67,7 @@ export function renderRichTextSpans(raw: string): ReactNode {
   });
 }
 
-export function TextModal({ initial, swatches, isEdit, onClose, onSave }: Props) {
+export function TextModal({ lang = 'es', initial, swatches, isEdit, onClose, onSave }: Props) {
   const [text, setText] = useState(initial.text);
   const [fontFamily, setFontFamily] = useState(initial.fontFamily || 'Arial, Helvetica, sans-serif');
   const [fontSize, setFontSize] = useState(initial.fontSize || 16);
@@ -118,8 +120,8 @@ export function TextModal({ initial, swatches, isEdit, onClose, onSave }: Props)
       <div className="dialog latex-dialog" onClick={(e) => e.stopPropagation()}>
         <div className="dialog-head">
           <div>
-            <span className="eyebrow">TEXTO ENRIQUECIDO · SUBÍNDICES Y SUPERÍNDICES</span>
-            <h2>{isEdit ? 'Editar texto' : 'Añadir texto al lienzo'}</h2>
+            <span className="eyebrow">{bi(lang, 'TEXTO ENRIQUECIDO · SUBÍNDICES Y SUPERÍNDICES', 'RICH TEXT · SUBSCRIPTS & SUPERSCRIPTS')}</span>
+            <h2>{isEdit ? bi(lang, 'Editar texto', 'Edit text') : bi(lang, 'Añadir texto al lienzo', 'Add text to canvas')}</h2>
           </div>
           <button onClick={onClose}>×</button>
         </div>
@@ -148,21 +150,21 @@ export function TextModal({ initial, swatches, isEdit, onClose, onSave }: Props)
               </text>
             </svg>
           ) : (
-            <span className="latex-placeholder">Vista previa del texto… (usa _{'{2}'} o ^{'{+}'})</span>
+            <span className="latex-placeholder">{bi(lang, 'Vista previa del texto… (usa _{2} o ^{+})', 'Text preview… (use _{2} or ^{+})')}</span>
           )}
         </div>
 
         <div className="rich-toolbar">
-          <button type="button" className={bold ? 'active' : ''} title="Negrita" onClick={() => setBold((v) => !v)}><strong>B</strong></button>
-          <button type="button" className={italic ? 'active' : ''} title="Cursiva" onClick={() => setItalic((v) => !v)}><em>I</em></button>
-          <button type="button" className={underline ? 'active' : ''} title="Subrayado" onClick={() => setUnderline((v) => !v)}><u>U</u></button>
+          <button type="button" className={bold ? 'active' : ''} title={bi(lang, 'Negrita', 'Bold')} onClick={() => setBold((v) => !v)}><strong>B</strong></button>
+          <button type="button" className={italic ? 'active' : ''} title={bi(lang, 'Cursiva', 'Italic')} onClick={() => setItalic((v) => !v)}><em>I</em></button>
+          <button type="button" className={underline ? 'active' : ''} title={bi(lang, 'Subrayado', 'Underline')} onClick={() => setUnderline((v) => !v)}><u>U</u></button>
           <span className="rt-sep" />
-          <button type="button" title="Subíndice (envuelve selección en _{...})" onClick={() => wrapSelection('_{', '}', '2')}>X<sub>2</sub></button>
-          <button type="button" title="Superíndice (envuelve selección en ^{...})" onClick={() => wrapSelection('^{', '}', '+')}>X<sup>2</sup></button>
+          <button type="button" title={bi(lang, 'Subíndice (envuelve selección en _{...})', 'Subscript (wraps selection in _{...})')} onClick={() => wrapSelection('_{', '}', '2')}>X<sub>2</sub></button>
+          <button type="button" title={bi(lang, 'Superíndice (envuelve selección en ^{...})', 'Superscript (wraps selection in ^{...})')} onClick={() => wrapSelection('^{', '}', '+')}>X<sup>2</sup></button>
           <span className="rt-sep" />
-          <button type="button" className={textAlign === 'start' ? 'active' : ''} title="Alinear izquierda" onClick={() => setTextAlign('start')}>⫷</button>
-          <button type="button" className={textAlign === 'middle' ? 'active' : ''} title="Centrar" onClick={() => setTextAlign('middle')}>≡</button>
-          <button type="button" className={textAlign === 'end' ? 'active' : ''} title="Alinear derecha" onClick={() => setTextAlign('end')}>⫸</button>
+          <button type="button" className={textAlign === 'start' ? 'active' : ''} title={bi(lang, 'Alinear izquierda', 'Align left')} onClick={() => setTextAlign('start')}>⫷</button>
+          <button type="button" className={textAlign === 'middle' ? 'active' : ''} title={bi(lang, 'Centrar', 'Center')} onClick={() => setTextAlign('middle')}>≡</button>
+          <button type="button" className={textAlign === 'end' ? 'active' : ''} title={bi(lang, 'Alinear derecha', 'Align right')} onClick={() => setTextAlign('end')}>⫸</button>
         </div>
 
         <textarea
@@ -173,7 +175,7 @@ export function TextModal({ initial, swatches, isEdit, onClose, onSave }: Props)
           onKeyDown={(e) => {
             if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); submit(); }
           }}
-          placeholder="Ej: Pd(PPh_{3})_{4}, K_{2}CO_{3} · THF/H_{2}O, 80 °C (92%) · Fe^{2+}"
+          placeholder={bi(lang, 'Ej: Pd(PPh_{3})_{4}, K_{2}CO_{3} · THF/H_{2}O, 80 °C (92%) · Fe^{2+}', 'e.g. Pd(PPh_{3})_{4}, K_{2}CO_{3} · THF/H_{2}O, 80 °C (92%) · Fe^{2+}')}
           autoFocus
         />
 
@@ -185,23 +187,23 @@ export function TextModal({ initial, swatches, isEdit, onClose, onSave }: Props)
 
         <div className="cc-grid" style={{ marginTop: 10 }}>
           <label>
-            Tipografía
+            {bi(lang, 'Tipografía', 'Font')}
             <select value={fontFamily} onChange={(e) => setFontFamily(e.target.value)}>
-              {FONT_OPTIONS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+              {FONT_OPTIONS.map((f) => <option key={f.value} value={f.value}>{bi(lang, f.labelEs, f.labelEn)}</option>)}
             </select>
           </label>
           <label className="gp-field">
-            <span>Tamaño: <EditableNumber value={fontSize} min={8} max={64} suffix=" px" onChange={setFontSize} /></span>
+            <span>{bi(lang, 'Tamaño:', 'Size:')} <EditableNumber lang={lang} value={fontSize} min={8} max={64} suffix=" px" onChange={setFontSize} /></span>
             <input type="range" min={10} max={36} step={1} value={Math.min(36, Math.max(10, fontSize))} onChange={(e) => setFontSize(Number(e.target.value))} />
           </label>
         </div>
 
-        <ColorPickerRow label="Color" swatches={swatches} value={color} onChange={setColor} />
+        <ColorPickerRow lang={lang} label="Color" swatches={swatches} value={color} onChange={setColor} />
 
         <div className="dialog-actions">
-          <button className="outline-btn" onClick={onClose}>Cancelar</button>
+          <button className="outline-btn" onClick={onClose}>{bi(lang, 'Cancelar', 'Cancel')}</button>
           <button className="primary-btn" disabled={!text.trim()} onClick={submit}>
-            {isEdit ? 'Guardar texto' : 'Añadir texto (Ctrl+Enter)'}
+            {isEdit ? bi(lang, 'Guardar texto', 'Save text') : bi(lang, 'Añadir texto (Ctrl+Enter)', 'Add text (Ctrl+Enter)')}
           </button>
         </div>
       </div>
