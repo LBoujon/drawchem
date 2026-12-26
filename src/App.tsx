@@ -2491,19 +2491,26 @@ export default function App() {
           ]
         : [];
 
+    const alignForX = (dx: number): 'start' | 'middle' | 'end' => (dx > 18 ? 'start' : dx < -18 ? 'end' : 'middle');
+    const smartAlign = (lx: number, refX: number): 'start' | 'middle' | 'end' =>
+      Math.abs(lx - refX) > 22 ? alignForX(lx - refX) : alignForX(lx - cx);
+
     for (let i = 0; i < steps; i += 1) {
       const aNodeDeg = -90 + rotOffset + (360 / steps) * i;
       const aNode = (aNodeDeg * Math.PI) / 180;
-      const nodePad = preset ? 14 : 6;
+      const cosN = Math.cos(aNode), sinN = Math.sin(aNode);
+      const nodePad = preset ? (Math.abs(cosN) < 0.35 ? (sinN > 0 ? 22 : 18) : 14) : 6;
+      const nx = cx + cosN * (R + nodePad);
+      const ny = cy + sinN * (R + nodePad) + (Math.abs(cosN) >= 0.35 ? 4 : 0);
       newNotes.push({
         id: id(),
-        x: cx + Math.cos(aNode) * (R + nodePad),
-        y: cy + Math.sin(aNode) * (R + nodePad),
+        x: nx,
+        y: ny,
         kind: 'text',
         text: nodeLabels[i],
         fontSize: 13,
         bold: true,
-        textAlign: 'middle',
+        textAlign: preset ? alignForX(cosN * 100) : 'middle',
       });
 
       const aMidDeg = -90 + rotOffset + (360 / steps) * (i + 0.5);
@@ -2558,15 +2565,17 @@ export default function App() {
           if (spec.inLabel) {
             const tailX = mx - len * 0.82 * tx + len * 0.56 * ox;
             const tailY = my - len * 0.82 * ty + len * 0.56 * oy;
+            const lx = tailX + ox * 14 - tx * 10;
+            const ly = tailY + oy * 14 - ty * 10;
             newNotes.push({
               id: id(),
-              x: tailX + ox * 14 - tx * 10,
-              y: tailY + oy * 14 - ty * 10,
+              x: lx,
+              y: ly,
               kind: 'text',
               text: spec.inLabel,
               fontSize: 12,
               bold: true,
-              textAlign: 'middle',
+              textAlign: alignForX(lx - cx),
               color: sideColor,
             });
           }
@@ -2587,28 +2596,32 @@ export default function App() {
           const outDist = Math.abs(g.y1);
           const span = Math.abs(g.x1);
           if (spec.inLabel) {
+            const lx = mx - (span + 10) * tx + (outDist + 14) * ox;
+            const ly = my - (span + 10) * ty + (outDist + 14) * oy;
             newNotes.push({
               id: id(),
-              x: mx - (span + 16) * tx + (outDist + 16) * ox,
-              y: my - (span + 16) * ty + (outDist + 16) * oy,
+              x: lx,
+              y: ly,
               kind: 'text',
               text: spec.inLabel,
               fontSize: 11.5,
               bold: true,
-              textAlign: 'middle',
+              textAlign: smartAlign(lx, mx),
               color: sideColor,
             });
           }
           if (spec.outLabel) {
+            const lx = mx + (span + 10) * tx + (outDist + 14) * ox;
+            const ly = my + (span + 10) * ty + (outDist + 14) * oy;
             newNotes.push({
               id: id(),
-              x: mx + (span + 18) * tx + (outDist + 16) * ox,
-              y: my + (span + 18) * ty + (outDist + 16) * oy,
+              x: lx,
+              y: ly,
               kind: 'text',
               text: spec.outLabel,
               fontSize: 11.5,
               bold: true,
-              textAlign: 'middle',
+              textAlign: smartAlign(lx, mx),
               color: '#10b981',
             });
           }
@@ -2639,15 +2652,17 @@ export default function App() {
           if (spec.outLabel) {
             const tipX = px + (-x1 * Math.cos(rot) - y1 * Math.sin(rot));
             const tipY = py + (-x1 * Math.sin(rot) + y1 * Math.cos(rot));
+            const lx = tipX + ox * 14 + tx * 10;
+            const ly = tipY + oy * 14 + ty * 10;
             newNotes.push({
               id: id(),
-              x: tipX + ox * 18 + tx * 10,
-              y: tipY + oy * 18 + ty * 10,
+              x: lx,
+              y: ly,
               kind: 'text',
               text: spec.outLabel,
               fontSize: 12,
               bold: true,
-              textAlign: 'middle',
+              textAlign: alignForX(lx - cx),
               color: '#10b981',
             });
           }
