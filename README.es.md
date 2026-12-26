@@ -15,6 +15,14 @@
 
 **Radicraft** es un editor químico 2D y espacio de trabajo de química computacional que funciona 100% en local —en tu navegador o como aplicación nativa en Linux y Windows. Sin cuentas, sin suscripciones y sin dependencia de la nube.
 
+<p align="center">
+  <img src="./assets/koenigs-knorr-dark.png" alt="Espacio de trabajo de Radicraft mostrando una glicosilación de Koenigs-Knorr en modo oscuro con propiedades en vivo, aductos MS, nombre IUPAC e InChIKey" width="100%" />
+</p>
+
+| Constructor de inputs Gaussian 16 / ORCA | Importación inteligente y grid hexagonal (modo claro) |
+| :---: | :---: |
+| <img src="./assets/gaussian-orca-builder.png" alt="Constructor de inputs para Gaussian 16 y ORCA 5/6 en Radicraft" width="100%" /> | <img src="./assets/smart-import-light.png" alt="Importación inteligente con autocompletado de PubChem en modo claro" width="100%" /> |
+
 ---
 
 ## ¿Por qué Radicraft?
