@@ -37,6 +37,7 @@ export type NoteKind =
   | 'latex'
   | 'curved'
   | 'fishhook'
+  | 'arc_arrow'
   | 'highlight_box'
   | 'energy_level'
   | 'lone_pair'
@@ -70,6 +71,8 @@ export type Note = {
   cy?: number;
   length?: number;
   strokeWidth?: number; // arrow / line thickness in px
+  radius?: number; // circular arc arrow radius in px
+  sweepDeg?: number; // circular arc arrow angular span in degrees
   angle?: number; // degrees
   size?: number; // orbital / lone pair size in px
   showSigns?: boolean; // show +/- orbital wave-function phase signs

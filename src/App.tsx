@@ -26,7 +26,7 @@ type Tool =
   | 'select' | 'lasso' | 'pan' | 'bond' | 'double' | 'triple' | 'wedge' | 'hash' | 'wavy' | 'aromatic' | 'dative' | 'hbond'
   | 'ring' | 'atom' | 'chain' | 'text' | 'latex' | 'arrow' | 'equilibrium' | 'retro'
   | 'hv_arrow' | 'nonrad_arrow' | 'dashed_arrow' | 'energy_level' | 'highlight_box'
-  | 'curved' | 'fishhook' | 'plus' | 'bracket' | 'polymer' | 'erase' | 'cip'
+  | 'curved' | 'fishhook' | 'arc_arrow' | 'catalytic_cycle' | 'plus' | 'bracket' | 'polymer' | 'erase' | 'cip'
   | 'mirror'
   | 'lone_pair' | 'radical'
   | 'orbital_s' | 'orbital_s_empty'
@@ -122,7 +122,7 @@ function isHexDark(hex: string): boolean {
   const b = parseInt(full.slice(4, 6), 16) / 255;
   return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.45;
 }
-const ARROW_TOOL_SET = new Set<string>(['arrow', 'equilibrium', 'retro', 'hv_arrow', 'nonrad_arrow', 'dashed_arrow', 'curved', 'fishhook']);
+const ARROW_TOOL_SET = new Set<string>(['arrow', 'equilibrium', 'retro', 'hv_arrow', 'nonrad_arrow', 'dashed_arrow', 'curved', 'fishhook', 'arc_arrow']);
 const documentPresets: DocumentStyle[] = [
   { id: 'acs', name: 'ACS Document 1996', font: 'Arial, Helvetica, sans-serif', labelSize: 18, bondWidth: 1.6, doubleGap: 18, cpk: true, darkCanvas: false, transparent: true, pngResolution: 600, showMethyl: false },
   { id: 'rsc', name: 'RSC / CrystEngComm', font: 'Arial, Helvetica, sans-serif', labelSize: 16, bondWidth: 1.4, doubleGap: 16, cpk: false, darkCanvas: false, transparent: true, pngResolution: 600, showMethyl: false },
@@ -202,6 +202,7 @@ function Icon({ name, size = 18 }: { name: string; size?: number }) {
     resonance: <><path d="M3 12h18M16 7l5 5-5 5M8 17l-5-5 5-5"/></>,
     curved: <><path d="M3 18C8 5 16 5 21 12"/><path d="m16 10 5 2-3 4"/></>,
     fishhook: <><path d="M3 18C8 5 16 5 21 12"/><path d="m16 10 5 2-3 4"/><circle cx="21" cy="12" r="1.4" fill="currentColor"/></>,
+    arc_arrow: <><path d="M5 17A10 10 0 0 1 19 8"/><path d="m15 5 4 3-3.5 3.5"/></>,
     plus: <><path d="M12 5v14M5 12h14"/></>, bracket: <><path d="M9 4H5v16h4m6-16h4v16h-4"/></>,
     undo: <><path d="M9 14 4 9l5-5"/><path d="M4 9h9a6 6 0 0 1 0 12h-2"/></>, redo: <><path d="m15 14 5-5-5-5"/><path d="M20 9h-9a6 6 0 0 0 0 12h2"/></>,
     download: <><path d="M12 3v12m-5-5 5 5 5-5M4 19v2h16v-2"/></>, moon: <path d="M20 15.5A8 8 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5z"/>,
@@ -615,6 +616,8 @@ export default function App() {
   const [arrowWidth, setArrowWidth] = useState<number>(1.8);
   const [arrowAngle, setArrowAngle] = useState<number>(0);
   const [arrowCursor, setArrowCursor] = useState<{ x: number; y: number } | null>(null);
+  const [cycleConfig, setCycleConfig] = useState<{ steps: 3 | 4 | 5 | 6; radius: number; preset?: 'suzuki'; angle: number }>({ steps: 3, radius: 115, angle: 0 });
+  const [cycleCursor, setCycleCursor] = useState<{ x: number; y: number } | null>(null);
   const [chainCisIndices, setChainCisIndices] = useState<number[]>([]);
   const [chainLockedBaseAngle, setChainLockedBaseAngle] = useState<number | null>(null);
   const [chainFlip, setChainFlip] = useState<1 | -1>(1);
@@ -696,7 +699,7 @@ export default function App() {
   const panDragRef = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
   const pinchRef = useRef<{ dist: number; cx: number; cy: number; startZoom: number; startPan: { x: number; y: number } } | null>(null);
   const rotDragRef = useRef<{ cx: number; cy: number; startAngle: number; origAtoms: Map<string, { x: number; y: number }>; origNotes: Map<string, { x: number; y: number; angle: number }> } | null>(null);
-  const scaleDragRef = useRef<{ cx: number; cy: number; startDist: number; origAtoms: Map<string, { x: number; y: number }>; origNotes: Map<string, { x: number; y: number; size?: number; length?: number; width?: number; height?: number; fontSize?: number }> } | null>(null);
+  const scaleDragRef = useRef<{ cx: number; cy: number; startDist: number; origAtoms: Map<string, { x: number; y: number }>; origNotes: Map<string, { x: number; y: number; size?: number; length?: number; radius?: number; width?: number; height?: number; fontSize?: number }> } | null>(null);
   const [draggingFile, setDraggingFile] = useState(false);
   const [gridMode, setGridMode] = useState<'dots' | 'hex' | 'none'>(initialPrefs.gridMode);
   const [gridSnap, setGridSnap] = useState(initialPrefs.gridSnap);
@@ -1421,7 +1424,11 @@ export default function App() {
     if (tool === 'atom') { const targetPt = snapToHexPoint(p, 'vertex', 18); if (hit) commit({ ...drawing, atoms: drawing.atoms.map((a) => a.id === hit.id ? { ...a, element } : a) }); else commit({ ...drawing, atoms: [...drawing.atoms, { id: id(), ...targetPt, element }] }); return; }
     if (tool === 'text') { setTextModal({ x: p.x, y: p.y, text: '', fontFamily: documentStyle.font, fontSize: 16, bold: false, italic: false, underline: false, textAlign: 'start', color: '' }); return; }
     if (tool === 'latex') { setLatexModal({ x: p.x, y: p.y, tex: '', fontSize: 18, color: '' }); return; }
-    if (['arrow', 'equilibrium', 'retro', 'hv_arrow', 'nonrad_arrow', 'dashed_arrow', 'energy_level', 'highlight_box', 'curved', 'fishhook', 'plus', 'bracket', 'polymer'].includes(tool)) {
+    if (tool === 'catalytic_cycle') {
+      placeCatalyticCycleAt(p);
+      return;
+    }
+    if (['arrow', 'equilibrium', 'retro', 'hv_arrow', 'nonrad_arrow', 'dashed_arrow', 'energy_level', 'highlight_box', 'curved', 'fishhook', 'arc_arrow', 'plus', 'bracket', 'polymer'].includes(tool)) {
       const kind = tool as NoteKind;
       const isArrow = ARROW_TOOL_SET.has(kind);
       const newNote: Note = {
@@ -1433,6 +1440,7 @@ export default function App() {
         cy: p.y - 40,
         length: isArrow ? arrowLength : 92,
         ...(isArrow ? { strokeWidth: arrowWidth } : {}),
+        ...(kind === 'arc_arrow' ? { radius: Math.max(40, arrowLength), sweepDeg: 72 } : {}),
         angle: isArrow ? arrowAngle : 0,
         ...(kind === 'polymer' ? { subscript: 'n' } : {}),
         ...(kind === 'hv_arrow' ? { topText: 'hν' } : {}),
@@ -1637,6 +1645,10 @@ export default function App() {
       setArrowCursor(p);
       return;
     }
+    if (tool === 'catalytic_cycle') {
+      setCycleCursor(p);
+      return;
+    }
     if (scaleDragRef.current) {
       const sd = scaleDragRef.current;
       const curDist = Math.max(8, Math.hypot(p.x - sd.cx, p.y - sd.cy));
@@ -1660,6 +1672,7 @@ export default function App() {
             y: sd.cy + (orig.y - sd.cy) * factor,
             ...(orig.size !== undefined ? { size: Math.max(3, Math.round(orig.size * factor * 10) / 10) } : {}),
             ...(orig.length !== undefined ? { length: Math.max(20, Math.round(orig.length * factor)) } : {}),
+            ...(orig.radius !== undefined ? { radius: Math.max(24, Math.round(orig.radius * factor)) } : {}),
             ...(orig.width !== undefined ? { width: Math.max(24, Math.round(orig.width * factor)) } : {}),
             ...(orig.height !== undefined ? { height: Math.max(20, Math.round(orig.height * factor)) } : {}),
             ...(orig.fontSize !== undefined ? { fontSize: Math.max(8, Math.round(orig.fontSize * factor)) } : {}),
@@ -2050,6 +2063,7 @@ export default function App() {
           y: cy + (n.y - cy) * factor,
           ...(baseSize !== undefined ? { size: Math.max(3, Math.round(baseSize * factor * 10) / 10) } : {}),
           ...(n.length !== undefined ? { length: Math.max(20, Math.round(n.length * factor)) } : {}),
+          ...(n.radius !== undefined ? { radius: Math.max(24, Math.round(n.radius * factor)) } : {}),
           ...(n.width !== undefined ? { width: Math.max(24, Math.round(n.width * factor)) } : {}),
           ...(n.height !== undefined ? { height: Math.max(20, Math.round(n.height * factor)) } : {}),
           ...(n.fontSize !== undefined ? { fontSize: Math.max(8, Math.round(n.fontSize * factor)) } : {}),
@@ -2263,20 +2277,18 @@ export default function App() {
     setEnergyProfileOpen(false);
     setNotice(`Perfil de energía (${states.length} estados) insertado en el lienzo`);
   };
-  const insertCatalyticCycle = (steps: 3 | 4, preset?: 'suzuki') => {
-    const cx = drawing.atoms.length ? Math.max(...drawing.atoms.map((a) => a.x)) + 230 : 480;
-    const cy = drawing.atoms.length
-      ? drawing.atoms.reduce((s, a) => s + a.y, 0) / drawing.atoms.length
-      : 280;
-    const R = steps === 3 ? 115 : 130;
+  const buildCatalyticCycleNotes = (cx: number, cy: number, cfg = cycleConfig): Note[] => {
+    const { steps, radius: R, preset, angle: rotOffset } = cfg;
     const color = activeColor || '#4f46e5';
+    const gapDeg = steps <= 3 ? 34 : steps === 4 ? 28 : 22;
+    const sweepDeg = Math.max(24, 360 / steps - gapDeg);
     const newNotes: Note[] = [
       {
         id: id(),
         x: cx,
         y: cy,
         kind: 'text',
-        text: preset === 'suzuki' ? 'Ciclo\nSuzuki-Miyaura' : `Ciclo\ncatalítico`,
+        text: preset === 'suzuki' ? 'Suzuki-Miyaura' : `Ciclo (${steps})`,
         fontSize: 13,
         bold: true,
         textAlign: 'middle',
@@ -2285,19 +2297,18 @@ export default function App() {
     ];
     const nodeLabels = preset === 'suzuki'
       ? ['Pd(0)L₂', 'Ar–Pd(II)–X', 'Ar–Pd(II)–R']
-      : steps === 3
-        ? ['Cat (0)', 'Int I', 'Int II']
-        : ['Cat', 'Int I', 'Int II', 'Int III'];
+      : Array.from({ length: steps }, (_, i) => (i === 0 ? 'Cat' : `Int ${i}`));
     const stepLabels = preset === 'suzuki'
-      ? ['Adición oxidativa\nAr–X', 'Transmetalación\nR–B(OH)₂, base', 'Elim. reductora\nAr–R']
+      ? ['Adición oxidativa\n+ Ar–X', 'Transmetalación\n+ R–B(OH)₂, base', 'Elim. reductora\n→ Ar–R']
       : [];
 
     for (let i = 0; i < steps; i += 1) {
-      const aNode = (-90 + (360 / steps) * i) * (Math.PI / 180);
+      const aNodeDeg = -90 + rotOffset + (360 / steps) * i;
+      const aNode = (aNodeDeg * Math.PI) / 180;
       newNotes.push({
         id: id(),
-        x: cx + Math.cos(aNode) * (R + 18),
-        y: cy + Math.sin(aNode) * (R + 18),
+        x: cx + Math.cos(aNode) * (R + 6),
+        y: cy + Math.sin(aNode) * (R + 6),
         kind: 'text',
         text: nodeLabels[i],
         fontSize: 14,
@@ -2305,28 +2316,25 @@ export default function App() {
         textAlign: 'middle',
       });
 
-      const aMidDeg = -90 + (360 / steps) * (i + 0.5);
-      const aMid = aMidDeg * (Math.PI / 180);
-      const ax = cx + Math.cos(aMid) * (R - 6);
-      const ay = cy + Math.sin(aMid) * (R - 6);
-      // Tangent clockwise angle
-      const tangDeg = aMidDeg + 90;
+      const aMidDeg = -90 + rotOffset + (360 / steps) * (i + 0.5);
+      const aMid = (aMidDeg * Math.PI) / 180;
       newNotes.push({
         id: id(),
-        x: ax,
-        y: ay,
-        kind: 'arrow',
-        length: steps === 3 ? 88 : 78,
-        strokeWidth: 2,
-        angle: ((tangDeg % 360) + 360) % 360,
+        x: cx + Math.cos(aMid) * R,
+        y: cy + Math.sin(aMid) * R,
+        kind: 'arc_arrow',
+        radius: R,
+        sweepDeg,
+        strokeWidth: arrowWidth,
+        angle: ((aMidDeg + 90) % 360 + 360) % 360,
         color,
       });
 
       if (stepLabels[i]) {
         newNotes.push({
           id: id(),
-          x: cx + Math.cos(aMid) * (R + 54),
-          y: cy + Math.sin(aMid) * (R + 54),
+          x: cx + Math.cos(aMid) * (R + 48),
+          y: cy + Math.sin(aMid) * (R + 48),
           kind: 'text',
           text: stepLabels[i],
           fontSize: 11,
@@ -2335,11 +2343,20 @@ export default function App() {
         });
       }
     }
-
+    return newNotes;
+  };
+  const placeCatalyticCycleAt = (p: { x: number; y: number }) => {
+    const newNotes = buildCatalyticCycleNotes(p.x, p.y, cycleConfig);
     commit({ ...drawing, notes: [...drawing.notes, ...newNotes] });
     setSelected(newNotes.map((n) => n.id));
+    setCycleCursor(null);
     setTool('select');
-    setNotice(preset === 'suzuki' ? 'Ciclo catalítico de Suzuki-Miyaura insertado' : `Ciclo catalítico de ${steps} etapas insertado`);
+    setNotice(cycleConfig.preset === 'suzuki' ? 'Ciclo circular de Suzuki-Miyaura colocado' : `Ciclo circular de ${cycleConfig.steps} etapas colocado`);
+  };
+  const activateCatalyticCycle = (steps: 3 | 4 | 5 | 6, preset?: 'suzuki') => {
+    setCycleConfig((prev) => ({ ...prev, steps, preset }));
+    setTool('catalytic_cycle');
+    setNotice('Mueve el ratón donde quieras colocar el ciclo y haz 1 clic (R para girar)');
   };
   const insertJablonskiDiagram = () => {
     const baseX = drawing.atoms.length ? Math.max(...drawing.atoms.map((a) => a.x)) + 170 : 420;
@@ -3141,7 +3158,7 @@ export default function App() {
     if ((event.ctrlKey || event.metaKey) && event.key === '0') {
       event.preventDefault(); setPan({ x: 0, y: 0 }); setZoom(100); return;
     }
-    if (event.key === 'Escape') { setSelected([]); setTool('select'); setRingMenuOpen(false); setInlineLabel(null); setEditingNote(null); setQuickImportOpen(false); setCheatsheetOpen(false); setRotationDialog(null); setScaleDialogOpen(false); setLatexModal(null); setTextModal(null); setChainStart(null); setChainEnd(null); setChainCisIndices([]); setChainLockedBaseAngle(null); setMirrorCursor(null); setOrbitalCursor(null); setArrowCursor(null); return; }
+    if (event.key === 'Escape') { setSelected([]); setTool('select'); setRingMenuOpen(false); setInlineLabel(null); setEditingNote(null); setQuickImportOpen(false); setCheatsheetOpen(false); setRotationDialog(null); setScaleDialogOpen(false); setLatexModal(null); setTextModal(null); setChainStart(null); setChainEnd(null); setChainCisIndices([]); setChainLockedBaseAngle(null); setMirrorCursor(null); setOrbitalCursor(null); setArrowCursor(null); setCycleCursor(null); return; }
     if (event.key === 'Enter' && hovered) {
       const atom = atomMap.get(hovered);
       if (atom) { setInlineLabel({ atomId: atom.id, value: atom.element === 'C' ? '' : atom.element }); return; }
@@ -3252,13 +3269,14 @@ export default function App() {
       }
     }
 
-    // Rotate ring template, mirror plane, orbital, or arrow preview before placing (R, [, ])
-    if ((tool === 'ring' || tool === 'mirror' || ORBITAL_KIND_SET.has(tool) || ARROW_TOOL_SET.has(tool)) && !atom && (key === 'r' || event.key === ']' || event.key === '[')) {
+    // Rotate ring template, mirror plane, orbital, arrow, or catalytic cycle preview before placing (R, [, ])
+    if ((tool === 'ring' || tool === 'mirror' || tool === 'catalytic_cycle' || ORBITAL_KIND_SET.has(tool) || ARROW_TOOL_SET.has(tool)) && !atom && (key === 'r' || event.key === ']' || event.key === '[')) {
       event.preventDefault();
       const step = event.shiftKey ? 15 : (tool === 'mirror' ? 15 : 30);
       const dir = event.key === '[' ? -1 : 1;
       if (tool === 'ring') setRingAngle((a) => (a + dir * step + 360) % 360);
       else if (tool === 'mirror') setMirrorAngle((a) => (a + dir * step + 360) % 180);
+      else if (tool === 'catalytic_cycle') setCycleConfig((c) => ({ ...c, angle: (c.angle + dir * step + 360) % 360 }));
       else if (ARROW_TOOL_SET.has(tool)) setArrowAngle((a) => (a + dir * step + 360) % 360);
       else setOrbitalAngle((a) => (a + dir * step + 360) % 360);
       return;
@@ -3316,6 +3334,21 @@ export default function App() {
       } else if (n.kind === 'highlight_box') {
         rx = (n.width ?? 110) / 2;
         ry = (n.height ?? 76) / 2;
+      } else if (n.kind === 'arc_arrow') {
+        const R = n.radius ?? 115;
+        const h = ((Math.max(12, Math.min(320, n.sweepDeg ?? 75)) / 2) * Math.PI) / 180;
+        const x1 = -R * Math.sin(h), y1 = R * (1 - Math.cos(h));
+        const x2 = R * Math.sin(h), y2 = y1;
+        const rad = ((n.angle ?? 0) * Math.PI) / 180;
+        const c = Math.cos(rad), s = Math.sin(rad);
+        const pts: [number, number][] = [[0, 0], [x1, y1], [x2, y2]];
+        for (const [px, py] of pts) {
+          const wx = n.x + px * c - py * s;
+          const wy = n.y + px * s + py * c;
+          minXs.push(wx - 10); maxXs.push(wx + 10);
+          minYs.push(wy - 10); maxYs.push(wy + 10);
+        }
+        continue;
       } else if (['arrow', 'equilibrium', 'retro', 'hv_arrow', 'nonrad_arrow', 'dashed_arrow', 'energy_level'].includes(n.kind)) {
         const half = (n.length ?? 92) / 2;
         rx = half;
@@ -3567,7 +3600,7 @@ export default function App() {
           <div className="tool-group">
             <button className="group-toggle" onClick={() => toggleSection('reaction')}><span>{t('secReaction')}</span><span className="chev">{openSections.reaction ? '▾' : '▸'}</span></button>
             {openSections.reaction && <>
-              <div className="tool-grid">{(['arrow', 'curved', 'fishhook', 'equilibrium', 'retro', 'plus', 'bracket', 'polymer'] as Tool[]).map((t) => <button key={t} title={({ arrow: 'Flecha (doble clic para condiciones)', equilibrium: 'Equilibrio', retro: 'Retrosíntesis', curved: 'Flecha curva (2 e⁻)', fishhook: 'Flecha radical (1 e⁻)', plus: 'Signo más', bracket: 'Corchetes', polymer: 'Polímero' } as Partial<Record<Tool, string>>)[t] ?? t} className={`tool-button ${tool === t ? 'active' : ''}`} onClick={() => setTool(t)}><Icon name={t}/></button>)}</div>
+              <div className="tool-grid">{(['arrow', 'arc_arrow', 'curved', 'fishhook', 'equilibrium', 'retro', 'plus', 'bracket'] as Tool[]).map((t) => <button key={t} title={({ arrow: 'Flecha (doble clic para condiciones)', arc_arrow: 'Flecha en arco circular (para ciclos catalíticos)', equilibrium: 'Equilibrio', retro: 'Retrosíntesis', curved: 'Flecha curva (2 e⁻)', fishhook: 'Flecha radical (1 e⁻)', plus: 'Signo más', bracket: 'Corchetes' } as Partial<Record<Tool, string>>)[t] ?? t} className={`tool-button ${tool === t ? 'active' : ''}`} onClick={() => setTool(t)}><Icon name={t}/></button>)}</div>
               <div className="subtool-config">
                 <div className="sp-label-row">
                   <span>Largo flecha</span>
@@ -3589,12 +3622,23 @@ export default function App() {
                   ))}
                 </div>
               </div>
-              <div className="orbital-subhead" style={{ marginTop: 8 }}>Ciclos catalíticos</div>
+              <div className="orbital-subhead" style={{ marginTop: 8 }}>Ciclos catalíticos circulares (1 clic)</div>
               <div className="gp-chips">
-                <button type="button" onClick={() => insertCatalyticCycle(3)} title="Insertar ciclo catalítico editable de 3 etapas">↻ Ciclo 3</button>
-                <button type="button" onClick={() => insertCatalyticCycle(4)} title="Insertar ciclo catalítico editable de 4 etapas">↻ Ciclo 4</button>
-                <button type="button" onClick={() => insertCatalyticCycle(3, 'suzuki')} title="Insertar plantilla editable del ciclo Suzuki-Miyaura (Pd(0)/Pd(II))">↻ Suzuki</button>
+                <button type="button" className={tool === 'catalytic_cycle' && !cycleConfig.preset && cycleConfig.steps === 3 ? 'active' : ''} onClick={() => activateCatalyticCycle(3)} title="Colocar ciclo circular de 3 arcos donde hagas clic">↻ 3 arcos</button>
+                <button type="button" className={tool === 'catalytic_cycle' && !cycleConfig.preset && cycleConfig.steps === 4 ? 'active' : ''} onClick={() => activateCatalyticCycle(4)} title="Colocar ciclo circular de 4 arcos donde hagas clic">↻ 4 arcos</button>
+                <button type="button" className={tool === 'catalytic_cycle' && !cycleConfig.preset && cycleConfig.steps === 5 ? 'active' : ''} onClick={() => activateCatalyticCycle(5)} title="Colocar ciclo circular de 5 arcos donde hagas clic">↻ 5 arcos</button>
+                <button type="button" className={tool === 'catalytic_cycle' && !cycleConfig.preset && cycleConfig.steps === 6 ? 'active' : ''} onClick={() => activateCatalyticCycle(6)} title="Colocar ciclo circular de 6 arcos donde hagas clic">↻ 6 arcos</button>
+                <button type="button" className={tool === 'catalytic_cycle' && cycleConfig.preset === 'suzuki' ? 'active' : ''} onClick={() => activateCatalyticCycle(3, 'suzuki')} title="Colocar ciclo circular Suzuki-Miyaura (Pd(0)/Pd(II)) donde hagas clic">↻ Suzuki</button>
               </div>
+              {tool === 'catalytic_cycle' && (
+                <div className="subtool-config" style={{ marginTop: 6 }}>
+                  <div className="sp-label-row">
+                    <span>Radio del ciclo</span>
+                    <EditableNumber value={cycleConfig.radius} min={60} max={260} suffix=" px" onChange={(v) => setCycleConfig((c) => ({ ...c, radius: v }))} />
+                  </div>
+                  <input type="range" min={70} max={220} step={5} value={Math.min(220, Math.max(70, cycleConfig.radius))} onChange={(e) => setCycleConfig((c) => ({ ...c, radius: Number(e.target.value) }))} />
+                </div>
+              )}
             </>}
           </div>
           <div className="tool-group">
@@ -3679,7 +3723,7 @@ export default function App() {
       </aside>
       <section className="center-column">
         <div className="canvas-toolbar"><div className="doc-tabs">{tabs.map((tab) => <button key={tab.id} className={`doc-tab ${tab.id === activeTab.id ? 'active' : ''}`} onClick={() => { setActiveTabId(tab.id); setSelected([]); }} onDoubleClick={() => setRenamingTab({ id: tab.id, value: tab.name })}>{renamingTab?.id === tab.id ? <input className="tab-rename-input" value={renamingTab.value} autoFocus onClick={(e) => e.stopPropagation()} onChange={(e) => setRenamingTab({ id: tab.id, value: e.target.value })} onBlur={() => { const v = renamingTab.value.trim(); if (v) setTabs((prev) => prev.map((t) => t.id === tab.id ? { ...t, name: v } : t)); setRenamingTab(null); }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur(); }}/> : <span>{tab.name}</span>}{tabs.length > 1 && <span className="tab-x" onClick={(e) => { e.stopPropagation(); closeTab(tab.id); }}>×</span>}</button>)}<button className="doc-tab-add" title="Nueva pestaña de molécula" onClick={addTab}>+</button></div><div className="canvas-actions"><button className="subtle-btn cpk-toggle" onClick={() => setCpkMode((mode) => !mode)} title="Alternar color CPK / blanco y negro"><span>{cpkMode ? 'Color CPK' : 'B/N ACS 1996'}</span></button><button className="subtle-btn" onClick={clean} title="Optimizar estructura 2D (Ctrl+Shift+K)"><Icon name="clean"/> Optimizar 2D</button><span className="vsep"/><button className="subtle-btn" onClick={rotate} title="Girar 90° (Tab para ángulo exacto)"><Icon name="rotate"/></button><button className="subtle-btn" title="Escalar selección (porcentaje personalizado)" disabled={!selected.length} onClick={() => { setScaleInput('125'); setScaleDialogOpen(true); }}>⤢</button><button className="subtle-btn" title="Voltear horizontalmente" onClick={() => rotateSelection(true, false)}><Icon name="flip"/></button><button className="subtle-btn" title="Alinear horizontalmente" onClick={() => alignSelection('h')}>⬌</button><button className="subtle-btn" title="Alinear verticalmente" onClick={() => alignSelection('v')}>⬍</button><button className="subtle-btn" title="Duplicar selección (Ctrl+D)" onClick={duplicateSelection}><span className="duplicate-icon">▢</span></button><button className="subtle-btn" title="Numerar automáticamente todos los compuestos del lienzo (1, 2, 3…)" onClick={autoNumberCompounds} disabled={!drawing.atoms.length}>#1</button><label className="subtle-btn file-command" title="Cargar imagen de fondo para calcar (oculta al exportar)">Calco<input type="file" accept="image/*" onChange={(e) => { const f = e.target.files?.[0]; if (f) { setTracingImage({ url: URL.createObjectURL(f), opacity: 0.35 }); setNotice('Imagen de calco cargada'); } }}/></label>{tracingImage && <span className="tracing-controls"><EditableNumber value={Math.round(tracingImage.opacity * 100)} min={5} max={100} suffix="%" onChange={(pct) => setTracingImage({ ...tracingImage, opacity: pct / 100 })} /><input type="range" min="0.1" max="0.85" step="0.05" value={tracingImage.opacity} onChange={(e) => setTracingImage({ ...tracingImage, opacity: Number(e.target.value) })} title="Opacidad del calco"/><button className="subtle-btn" onClick={() => setTracingImage(null)} title="Quitar imagen de calco">×</button></span>}</div></div>
-        <div className="canvas-stage" style={documentStyle.canvasBg ? ({ background: documentStyle.canvasBg, '--canvas': documentStyle.canvasBg } as React.CSSProperties) : undefined} onDragOver={(e) => { e.preventDefault(); setDraggingFile(true); }} onDragLeave={() => setDraggingFile(false)} onDrop={handleDropFile}>{draggingFile && <div className="drop-overlay">Suelta aquí un archivo químico (.mol, .sdf, .cdxml, .xyz, .cif, .pdb, .log/.out) o una imagen para calcar</div>}<div className={`paper-label ${canvasHeaderOpen ? '' : 'collapsed'}`}>{!canvasHeaderOpen ? <button type="button" className="paper-expand-btn" title="Mostrar opciones del lienzo" onClick={() => setCanvasHeaderOpen(true)}><span className="paper-icon">◈</span><span>Estilo</span><span className="paper-chev">▸</span></button> : <><span className="paper-icon">◈</span> Lienzo químico <span className="paper-dot"/><div className="style-selector" ref={styleSelectorRef}><button onClick={() => setStyleMenuOpen((open) => !open)}>{documentStyle.name} <span>⌄</span></button>{styleMenuOpen && <div className="style-menu">{documentPresets.map((preset) => <button key={preset.id} className={documentStyle.id === preset.id ? 'active' : ''} onClick={() => { setDocumentStyle(preset); setCpkMode(preset.cpk); setStyleMenuOpen(false); styleSnapshotRef.current = { ...preset }; setStylePanelOpen(true); }}><strong>{preset.name}</strong><small>{preset.bondWidth.toFixed(1)} px · doble {preset.doubleGap}%</small></button>)}</div>}<button className="style-customize" onClick={() => (stylePanelOpen ? applyStylePanel() : openStylePanel())}>Personalizar estilo</button>{stylePanelOpen && <div className="style-panel"><div className="sp-head"><span>ESTILO DEL LIENZO</span><button type="button" title="Cancelar (Esc)" onClick={cancelStylePanel}>×</button></div><label><span className="sp-label-row">Grosor de enlace <EditableNumber value={documentStyle.bondWidth} min={0.5} max={5} step={0.1} decimals={1} suffix=" px" onChange={(v) => setDocumentStyle({ ...documentStyle, bondWidth: v })} /></span><input type="range" min="0.7" max="3.2" step="0.1" value={Math.min(3.2, Math.max(0.7, documentStyle.bondWidth))} onChange={(e) => setDocumentStyle({ ...documentStyle, bondWidth: Number(e.target.value) })}/></label><label><span className="sp-label-row">Separación doble/triple <EditableNumber value={documentStyle.doubleGap} min={8} max={36} suffix="%" onChange={(v) => setDocumentStyle({ ...documentStyle, doubleGap: v })} /></span><input type="range" min="10" max="24" step="1" value={Math.min(24, Math.max(10, documentStyle.doubleGap))} onChange={(e) => setDocumentStyle({ ...documentStyle, doubleGap: Number(e.target.value) })}/></label><label>Tipografía <select value={documentStyle.font} onChange={(e) => setDocumentStyle({ ...documentStyle, font: e.target.value })}><option value="Arial, Helvetica, sans-serif">Arial / Helvetica</option><option value="Inter, Arial, sans-serif">Inter</option><option value="Times New Roman, Georgia, serif">Times / Serif</option></select></label><label><span className="sp-label-row">Tamaño de etiqueta <EditableNumber value={documentStyle.labelSize} min={8} max={40} suffix=" px" onChange={(v) => setDocumentStyle({ ...documentStyle, labelSize: v })} /></span><input type="range" min="12" max="24" step="1" value={Math.min(24, Math.max(12, documentStyle.labelSize))} onChange={(e) => setDocumentStyle({ ...documentStyle, labelSize: Number(e.target.value) })}/></label><label><span>Heteroátomos</span><select value={documentStyle.cpk ? 'cpk' : 'bw'} onChange={(e) => { const cpk = e.target.value === 'cpk'; setDocumentStyle({ ...documentStyle, cpk }); setCpkMode(cpk); }}><option value="bw">Blanco y negro</option><option value="cpk">Colores CPK</option></select></label><div className="sp-section"><ColorPickerRow label="Fondo del lienzo" swatches={CANVAS_BG_SWATCHES} value={documentStyle.canvasBg || (documentStyle.darkCanvas ? '#20222c' : '#fafbfc')} onChange={(hex) => setDocumentStyle({ ...documentStyle, canvasBg: hex, darkCanvas: isHexDark(hex) })} /></div><label className="check-row"><input type="checkbox" checked={documentStyle.showMethyl} onChange={(e) => setDocumentStyle({ ...documentStyle, showMethyl: e.target.checked })}/> Mostrar CH₃ explícitos</label><label className="check-row"><input type="checkbox" checked={documentStyle.transparent} onChange={(e) => setDocumentStyle({ ...documentStyle, transparent: e.target.checked })}/> Fondo transparente al exportar</label><label>Resolución PNG <select value={documentStyle.pngResolution} onChange={(e) => setDocumentStyle({ ...documentStyle, pngResolution: Number(e.target.value) as 1 | 300 | 600 })}><option value="1">1× / pantalla</option><option value="300">300 DPI</option><option value="600">600 DPI</option></select></label><label>Escala de publicación <select value={documentStyle.exportScale ?? 1} onChange={(e) => setDocumentStyle({ ...documentStyle, exportScale: Number(e.target.value) })}><option value="1">100% (ACS 1996)</option><option value="1.5">150% (Diapositiva)</option><option value="2">200% (Póster)</option></select></label><div className="sp-actions"><button type="button" className="outline-btn" onClick={cancelStylePanel}>Cancelar (Esc)</button><button type="button" className="primary-btn" onClick={applyStylePanel}>Aplicar (Enter)</button></div></div>}</div><button type="button" className="paper-collapse-btn" title="Minimizar opciones del lienzo" onClick={() => { setStyleMenuOpen(false); applyStylePanel(); setCanvasHeaderOpen(false); }}>◂</button></>}</div><svg ref={svgRef} className={`canvas ${tool !== 'select' && tool !== 'pan' ? 'drawing' : ''} ${spacePanning || tool === 'pan' ? 'panning' : ''}`} onClick={onCanvasClick} onPointerDown={(e) => { if (e.target === e.currentTarget || tool === 'erase' || tool === 'lasso' || tool === 'ring' || tool === 'pan' || tool === 'chain') handlePointerDown(e); }} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerLeave={() => { setRingCursor(null); setEraseCursor(null); setMirrorCursor(null); setOrbitalCursor(null); setArrowCursor(null); }} onWheel={(e) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); setZoom((z) => Math.max(40, Math.min(200, z + (e.deltaY < 0 ? 10 : -10)))); } else setPan((p) => ({ x: p.x - e.deltaX, y: p.y - e.deltaY })); }} onTouchStart={(e) => { if (e.touches.length === 2) { const [t1, t2] = [e.touches[0], e.touches[1]]; pinchRef.current = { dist: Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY) || 1, cx: (t1.clientX + t2.clientX) / 2, cy: (t1.clientY + t2.clientY) / 2, startZoom: zoom, startPan: { ...pan } }; } }} onTouchMove={(e) => { if (e.touches.length === 2 && pinchRef.current) { e.preventDefault(); const [t1, t2] = [e.touches[0], e.touches[1]]; const d = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY) || 1; const cx = (t1.clientX + t2.clientX) / 2, cy = (t1.clientY + t2.clientY) / 2; const nextZoom = Math.round(Math.max(30, Math.min(250, pinchRef.current.startZoom * (d / pinchRef.current.dist)))); setZoom(nextZoom); setPan({ x: pinchRef.current.startPan.x + (cx - pinchRef.current.cx), y: pinchRef.current.startPan.y + (cy - pinchRef.current.cy) }); } }} onTouchEnd={(e) => { if (e.touches.length < 2) pinchRef.current = null; }} onContextMenu={(e) => e.preventDefault()}>
+        <div className="canvas-stage" style={documentStyle.canvasBg ? ({ background: documentStyle.canvasBg, '--canvas': documentStyle.canvasBg } as React.CSSProperties) : undefined} onDragOver={(e) => { e.preventDefault(); setDraggingFile(true); }} onDragLeave={() => setDraggingFile(false)} onDrop={handleDropFile}>{draggingFile && <div className="drop-overlay">Suelta aquí un archivo químico (.mol, .sdf, .cdxml, .xyz, .cif, .pdb, .log/.out) o una imagen para calcar</div>}<div className={`paper-label ${canvasHeaderOpen ? '' : 'collapsed'}`}>{!canvasHeaderOpen ? <button type="button" className="paper-expand-btn" title="Mostrar opciones del lienzo" onClick={() => setCanvasHeaderOpen(true)}><span className="paper-icon">◈</span><span>Estilo</span><span className="paper-chev">▸</span></button> : <><span className="paper-icon">◈</span> Lienzo químico <span className="paper-dot"/><div className="style-selector" ref={styleSelectorRef}><button onClick={() => setStyleMenuOpen((open) => !open)}>{documentStyle.name} <span>⌄</span></button>{styleMenuOpen && <div className="style-menu">{documentPresets.map((preset) => <button key={preset.id} className={documentStyle.id === preset.id ? 'active' : ''} onClick={() => { setDocumentStyle(preset); setCpkMode(preset.cpk); setStyleMenuOpen(false); styleSnapshotRef.current = { ...preset }; setStylePanelOpen(true); }}><strong>{preset.name}</strong><small>{preset.bondWidth.toFixed(1)} px · doble {preset.doubleGap}%</small></button>)}</div>}<button className="style-customize" onClick={() => (stylePanelOpen ? applyStylePanel() : openStylePanel())}>Personalizar estilo</button>{stylePanelOpen && <div className="style-panel"><div className="sp-head"><span>ESTILO DEL LIENZO</span><button type="button" title="Cancelar (Esc)" onClick={cancelStylePanel}>×</button></div><label><span className="sp-label-row">Grosor de enlace <EditableNumber value={documentStyle.bondWidth} min={0.5} max={5} step={0.1} decimals={1} suffix=" px" onChange={(v) => setDocumentStyle({ ...documentStyle, bondWidth: v })} /></span><input type="range" min="0.7" max="3.2" step="0.1" value={Math.min(3.2, Math.max(0.7, documentStyle.bondWidth))} onChange={(e) => setDocumentStyle({ ...documentStyle, bondWidth: Number(e.target.value) })}/></label><label><span className="sp-label-row">Separación doble/triple <EditableNumber value={documentStyle.doubleGap} min={8} max={36} suffix="%" onChange={(v) => setDocumentStyle({ ...documentStyle, doubleGap: v })} /></span><input type="range" min="10" max="24" step="1" value={Math.min(24, Math.max(10, documentStyle.doubleGap))} onChange={(e) => setDocumentStyle({ ...documentStyle, doubleGap: Number(e.target.value) })}/></label><label>Tipografía <select value={documentStyle.font} onChange={(e) => setDocumentStyle({ ...documentStyle, font: e.target.value })}><option value="Arial, Helvetica, sans-serif">Arial / Helvetica</option><option value="Inter, Arial, sans-serif">Inter</option><option value="Times New Roman, Georgia, serif">Times / Serif</option></select></label><label><span className="sp-label-row">Tamaño de etiqueta <EditableNumber value={documentStyle.labelSize} min={8} max={40} suffix=" px" onChange={(v) => setDocumentStyle({ ...documentStyle, labelSize: v })} /></span><input type="range" min="12" max="24" step="1" value={Math.min(24, Math.max(12, documentStyle.labelSize))} onChange={(e) => setDocumentStyle({ ...documentStyle, labelSize: Number(e.target.value) })}/></label><label><span>Heteroátomos</span><select value={documentStyle.cpk ? 'cpk' : 'bw'} onChange={(e) => { const cpk = e.target.value === 'cpk'; setDocumentStyle({ ...documentStyle, cpk }); setCpkMode(cpk); }}><option value="bw">Blanco y negro</option><option value="cpk">Colores CPK</option></select></label><div className="sp-section"><ColorPickerRow label="Fondo del lienzo" swatches={CANVAS_BG_SWATCHES} value={documentStyle.canvasBg || (documentStyle.darkCanvas ? '#20222c' : '#fafbfc')} onChange={(hex) => setDocumentStyle({ ...documentStyle, canvasBg: hex, darkCanvas: isHexDark(hex) })} /></div><label className="check-row"><input type="checkbox" checked={documentStyle.showMethyl} onChange={(e) => setDocumentStyle({ ...documentStyle, showMethyl: e.target.checked })}/> Mostrar CH₃ explícitos</label><label className="check-row"><input type="checkbox" checked={documentStyle.transparent} onChange={(e) => setDocumentStyle({ ...documentStyle, transparent: e.target.checked })}/> Fondo transparente al exportar</label><label>Resolución PNG <select value={documentStyle.pngResolution} onChange={(e) => setDocumentStyle({ ...documentStyle, pngResolution: Number(e.target.value) as 1 | 300 | 600 })}><option value="1">1× / pantalla</option><option value="300">300 DPI</option><option value="600">600 DPI</option></select></label><label>Escala de publicación <select value={documentStyle.exportScale ?? 1} onChange={(e) => setDocumentStyle({ ...documentStyle, exportScale: Number(e.target.value) })}><option value="1">100% (ACS 1996)</option><option value="1.5">150% (Diapositiva)</option><option value="2">200% (Póster)</option></select></label><div className="sp-actions"><button type="button" className="outline-btn" onClick={cancelStylePanel}>Cancelar (Esc)</button><button type="button" className="primary-btn" onClick={applyStylePanel}>Aplicar (Enter)</button></div></div>}</div><button type="button" className="paper-collapse-btn" title="Minimizar opciones del lienzo" onClick={() => { setStyleMenuOpen(false); applyStylePanel(); setCanvasHeaderOpen(false); }}>◂</button></>}</div><svg ref={svgRef} className={`canvas ${tool !== 'select' && tool !== 'pan' ? 'drawing' : ''} ${spacePanning || tool === 'pan' ? 'panning' : ''}`} onClick={onCanvasClick} onPointerDown={(e) => { if (e.target === e.currentTarget || tool === 'erase' || tool === 'lasso' || tool === 'ring' || tool === 'pan' || tool === 'chain') handlePointerDown(e); }} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerLeave={() => { setRingCursor(null); setEraseCursor(null); setMirrorCursor(null); setOrbitalCursor(null); setArrowCursor(null); setCycleCursor(null); }} onWheel={(e) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); setZoom((z) => Math.max(40, Math.min(200, z + (e.deltaY < 0 ? 10 : -10)))); } else setPan((p) => ({ x: p.x - e.deltaX, y: p.y - e.deltaY })); }} onTouchStart={(e) => { if (e.touches.length === 2) { const [t1, t2] = [e.touches[0], e.touches[1]]; pinchRef.current = { dist: Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY) || 1, cx: (t1.clientX + t2.clientX) / 2, cy: (t1.clientY + t2.clientY) / 2, startZoom: zoom, startPan: { ...pan } }; } }} onTouchMove={(e) => { if (e.touches.length === 2 && pinchRef.current) { e.preventDefault(); const [t1, t2] = [e.touches[0], e.touches[1]]; const d = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY) || 1; const cx = (t1.clientX + t2.clientX) / 2, cy = (t1.clientY + t2.clientY) / 2; const nextZoom = Math.round(Math.max(30, Math.min(250, pinchRef.current.startZoom * (d / pinchRef.current.dist)))); setZoom(nextZoom); setPan({ x: pinchRef.current.startPan.x + (cx - pinchRef.current.cx), y: pinchRef.current.startPan.y + (cy - pinchRef.current.cy) }); } }} onTouchEnd={(e) => { if (e.touches.length < 2) pinchRef.current = null; }} onContextMenu={(e) => e.preventDefault()}>
           {gridMode === 'dots' && <><defs><pattern id="dots" width={28 * (gridScale / 100)} height={28 * (gridScale / 100)} patternUnits="userSpaceOnUse"><circle cx="1.2" cy="1.2" r=".8" fill={documentStyle.darkCanvas ? '#3b4254' : '#dfe3e8'}/></pattern></defs><rect width="100%" height="100%" fill="url(#dots)" pointerEvents="none"/></>}
           {gridMode === 'hex' && <><defs><pattern id="hexgrid" width={HEX_W.toFixed(3)} height={HEX_H} patternUnits="userSpaceOnUse" patternTransform={`translate(${pan.x} ${pan.y}) scale(${(zoom / 100) * (gridScale / 100)}) rotate(${gridAngle})`}><path d={`M${(HEX_W / 2).toFixed(3)} 0 V${BOND_LENGTH * 0.5} L${HEX_W.toFixed(3)} ${BOND_LENGTH} V${BOND_LENGTH * 2} L${(HEX_W / 2).toFixed(3)} ${BOND_LENGTH * 2.5} V${HEX_H} M${(HEX_W / 2).toFixed(3)} ${BOND_LENGTH * 0.5} L0 ${BOND_LENGTH} V${BOND_LENGTH * 2} L${(HEX_W / 2).toFixed(3)} ${BOND_LENGTH * 2.5}`} fill="none" stroke={documentStyle.darkCanvas ? '#363d52' : '#e4e8f0'} strokeWidth="1"/></pattern></defs><rect width="100%" height="100%" fill="url(#hexgrid)" pointerEvents="none"/></>}
           <g transform={`translate(${pan.x} ${pan.y}) scale(${zoom / 100})`}>
@@ -3729,6 +3773,18 @@ export default function App() {
                     {note.kind === 'polymer' && <><rect x="-30" y="-30" width="60" height="60" fill="transparent" stroke="none"/><path d="M-18-28h-9v56h9m36-56h9v56h-9"/><text x="32" y="26" textAnchor="start" className="polymer-subscript" style={{ fill: strokeCol }}>{note.subscript ?? 'n'}</text></>}
                     {note.kind === 'curved' && <><path d={`M-42 18 Q${note.cx ?? 8} ${note.cy ?? -22} 42 -18`}/><path d="m34-24 8 6-10 4"/></>}
                     {note.kind === 'fishhook' && <><path d={`M-42 18 Q${note.cx ?? 8} ${note.cy ?? -22} 42 -18`}/><path d="m34-24 8 6-10 4"/><circle cx="42" cy="-18" r="1.7" fill="currentColor"/></>}
+                    {note.kind === 'arc_arrow' && (() => {
+                      const R = note.radius ?? 115;
+                      const S = Math.max(12, Math.min(320, note.sweepDeg ?? 75));
+                      const h = ((S / 2) * Math.PI) / 180;
+                      const x1 = -R * Math.sin(h), y1 = R * (1 - Math.cos(h));
+                      const x2 = R * Math.sin(h), y2 = y1;
+                      const tx = Math.cos(h), ty = Math.sin(h);
+                      const nx = -ty, ny = tx;
+                      const arcD = `M${x1.toFixed(1)} ${y1.toFixed(1)} A${R} ${R} 0 ${S > 180 ? 1 : 0} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+                      const headD = `M${(x2 - tx * 9 - nx * 5).toFixed(1)} ${(y2 - ty * 9 - ny * 5).toFixed(1)} L${x2.toFixed(1)} ${y2.toFixed(1)} L${(x2 - tx * 9 + nx * 5).toFixed(1)} ${(y2 - ty * 9 + ny * 5).toFixed(1)}`;
+                      return <><path d={arcD} fill="none" stroke="transparent" strokeWidth="14"/><path d={arcD} fill="none"/><path d={headD} fill="none"/></>;
+                    })()}
                     {ORBITAL_KIND_SET.has(note.kind) && renderOrbitalSvg(note.kind, strokeCol, note.size ?? 28, Boolean(note.showSigns))}
                   </g>
                   {note.kind === 'energy_level' && note.text && <text x={half + 8} y="4" textAnchor="start" style={{ fill: strokeCol, fontSize: 13, fontWeight: 700, stroke: 'none' }}>{withChemicalSubscripts(note.text)}</text>}
@@ -3840,6 +3896,7 @@ export default function App() {
                         y: n.y,
                         size: n.size ?? (ORBITAL_KIND_SET.has(n.kind) ? (n.kind === 'lone_pair' ? 10 : n.kind === 'radical' ? 4 : 28) : undefined),
                         length: n.length,
+                        radius: n.radius,
                         width: n.width,
                         height: n.height,
                         fontSize: n.fontSize,
@@ -3889,12 +3946,54 @@ export default function App() {
                 </g>
               );
             })()}
+            {tool === 'catalytic_cycle' && cycleCursor && (() => {
+              const R = cycleConfig.radius;
+              const steps = cycleConfig.steps;
+              const gapDeg = steps <= 3 ? 34 : steps === 4 ? 28 : 22;
+              const S = Math.max(24, 360 / steps - gapDeg);
+              const h = ((S / 2) * Math.PI) / 180;
+              const x1 = -R * Math.sin(h), y1 = R * (1 - Math.cos(h));
+              const x2 = R * Math.sin(h), y2 = y1;
+              const tx = Math.cos(h), ty = Math.sin(h);
+              const nx = -ty, ny = tx;
+              const arcD = `M${x1.toFixed(1)} ${y1.toFixed(1)} A${R} ${R} 0 ${S > 180 ? 1 : 0} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+              const headD = `M${(x2 - tx * 9 - nx * 5).toFixed(1)} ${(y2 - ty * 9 - ny * 5).toFixed(1)} L${x2.toFixed(1)} ${y2.toFixed(1)} L${(x2 - tx * 9 + nx * 5).toFixed(1)} ${(y2 - ty * 9 + ny * 5).toFixed(1)}`;
+              return (
+                <g pointerEvents="none" opacity="0.62">
+                  <circle cx={cycleCursor.x} cy={cycleCursor.y} r={R} fill="none" stroke="#6366f1" strokeWidth="1" strokeDasharray="4 4" opacity="0.35"/>
+                  {Array.from({ length: steps }, (_, i) => {
+                    const aMidDeg = -90 + cycleConfig.angle + (360 / steps) * (i + 0.5);
+                    const aMid = (aMidDeg * Math.PI) / 180;
+                    const ax = cycleCursor.x + Math.cos(aMid) * R;
+                    const ay = cycleCursor.y + Math.sin(aMid) * R;
+                    return (
+                      <g key={i} transform={`translate(${ax} ${ay}) rotate(${aMidDeg + 90})`} stroke="#5d6ee5" strokeWidth={arrowWidth} strokeLinecap="round" strokeLinejoin="round" fill="none">
+                        <path d={arcD}/>
+                        <path d={headD}/>
+                      </g>
+                    );
+                  })}
+                  <text x={cycleCursor.x} y={cycleCursor.y} textAnchor="middle" dominantBaseline="central" fontSize="12" fontWeight="700" fill="#5d6ee5">{cycleConfig.preset === 'suzuki' ? 'Suzuki-Miyaura' : `Ciclo (${steps} arcos)`}</text>
+                </g>
+              );
+            })()}
             {ARROW_TOOL_SET.has(tool) && arrowCursor && (() => {
               const half = arrowLength / 2;
               const isCurved = tool === 'curved' || tool === 'fishhook';
+              const isArc = tool === 'arc_arrow';
+              const arcR = Math.max(40, arrowLength);
+              const arcH = (36 * Math.PI) / 180;
+              const ax1 = -arcR * Math.sin(arcH), ay1 = arcR * (1 - Math.cos(arcH));
+              const ax2 = arcR * Math.sin(arcH), ay2 = ay1;
+              const atx = Math.cos(arcH), aty = Math.sin(arcH);
               return (
                 <g transform={`translate(${arrowCursor.x} ${arrowCursor.y}) rotate(${arrowAngle})`} stroke="#5d6ee5" strokeWidth={arrowWidth} strokeLinecap="round" strokeLinejoin="round" fill="none" pointerEvents="none" opacity="0.62">
-                  {isCurved ? (
+                  {isArc ? (
+                    <>
+                      <path d={`M${ax1.toFixed(1)} ${ay1.toFixed(1)} A${arcR} ${arcR} 0 0 1 ${ax2.toFixed(1)} ${ay2.toFixed(1)}`}/>
+                      <path d={`M${(ax2 - atx * 9 + aty * 5).toFixed(1)} ${(ay2 - aty * 9 - atx * 5).toFixed(1)} L${ax2.toFixed(1)} ${ay2.toFixed(1)} L${(ax2 - atx * 9 - aty * 5).toFixed(1)} ${(ay2 - aty * 9 + atx * 5).toFixed(1)}`}/>
+                    </>
+                  ) : isCurved ? (
                     <>
                       <path d={`M${-half} 16 Q0 -22 ${half} -16`}/>
                       <path d={`M${half - 8} -22 L${half} -16 L${half - 10} -12`}/>
@@ -4085,14 +4184,27 @@ export default function App() {
     </div></div>}
     {compChemData && <CompChemModal atoms={compChemData.atoms} defaultCharge={compChemData.totalCharge} title={activeTab.name} onClose={() => setCompChemData(null)} onDownload={(filename, content) => { download(filename, content, 'text/plain'); setNotice(`Archivo ${filename} descargado`); }} onCopy={(content) => { navigator.clipboard?.writeText(content); setNotice('Input copiado al portapapeles'); }} />}
     {editingNote && <div className="modal-backdrop" onClick={() => setEditingNote(null)}><div className="dialog" onClick={(e) => e.stopPropagation()}><div className="dialog-head"><div><span className="eyebrow">EDITAR ANOTACIÓN / FLECHA</span><h2>Propiedades del elemento</h2></div><button onClick={() => setEditingNote(null)}>×</button></div>
-      {['arrow', 'equilibrium', 'retro', 'hv_arrow', 'nonrad_arrow', 'dashed_arrow', 'curved', 'fishhook'].includes(editingNote.kind) ? (
+      {['arrow', 'equilibrium', 'retro', 'hv_arrow', 'nonrad_arrow', 'dashed_arrow', 'curved', 'fishhook', 'arc_arrow'].includes(editingNote.kind) ? (
         <div className="note-edit-grid">
           <label>Texto superior (reactivos / hν / ISC)<input className="text-input" value={editingNote.topText ?? ''} onChange={(e) => setEditingNote({ ...editingNote, topText: e.target.value })} placeholder="Ej. Pd(PPh3)4, K2CO3 o hν (365 nm)" autoFocus/></label>
           <label>Texto inferior (disolvente / T / rendimiento)<input className="text-input" value={editingNote.bottomText ?? ''} onChange={(e) => setEditingNote({ ...editingNote, bottomText: e.target.value })} placeholder="Ej. THF/H2O, 80 °C, 12 h (92%)"/></label>
-          <label>
-            <span className="sp-label-row">Largo <EditableNumber value={editingNote.length ?? 92} min={30} max={360} suffix=" px" onChange={(v) => setEditingNote({ ...editingNote, length: v })} /></span>
-            <input type="range" min={36} max={260} step={4} value={Math.min(260, Math.max(36, editingNote.length ?? 92))} onChange={(e) => setEditingNote({ ...editingNote, length: Number(e.target.value) })} />
-          </label>
+          {editingNote.kind === 'arc_arrow' ? (
+            <>
+              <label>
+                <span className="sp-label-row">Radio del arco <EditableNumber value={editingNote.radius ?? 115} min={40} max={320} suffix=" px" onChange={(v) => setEditingNote({ ...editingNote, radius: v })} /></span>
+                <input type="range" min={50} max={240} step={5} value={Math.min(240, Math.max(50, editingNote.radius ?? 115))} onChange={(e) => setEditingNote({ ...editingNote, radius: Number(e.target.value) })} />
+              </label>
+              <label>
+                <span className="sp-label-row">Amplitud del arco <EditableNumber value={editingNote.sweepDeg ?? 75} min={15} max={300} suffix="°" onChange={(v) => setEditingNote({ ...editingNote, sweepDeg: v })} /></span>
+                <input type="range" min={20} max={180} step={5} value={Math.min(180, Math.max(20, editingNote.sweepDeg ?? 75))} onChange={(e) => setEditingNote({ ...editingNote, sweepDeg: Number(e.target.value) })} />
+              </label>
+            </>
+          ) : (
+            <label>
+              <span className="sp-label-row">Largo <EditableNumber value={editingNote.length ?? 92} min={30} max={360} suffix=" px" onChange={(v) => setEditingNote({ ...editingNote, length: v })} /></span>
+              <input type="range" min={36} max={260} step={4} value={Math.min(260, Math.max(36, editingNote.length ?? 92))} onChange={(e) => setEditingNote({ ...editingNote, length: Number(e.target.value) })} />
+            </label>
+          )}
           <label>
             <span className="sp-label-row">Grosor (ancho) <EditableNumber value={editingNote.strokeWidth ?? 1.8} min={0.8} max={6} step={0.2} decimals={1} suffix=" px" onChange={(v) => setEditingNote({ ...editingNote, strokeWidth: v })} /></span>
             <input type="range" min={1} max={5} step={0.2} value={Math.min(5, Math.max(1, editingNote.strokeWidth ?? 1.8))} onChange={(e) => setEditingNote({ ...editingNote, strokeWidth: Number(e.target.value) })} />
