@@ -39,6 +39,7 @@ export type NoteKind =
   | 'fishhook'
   | 'arc_arrow'
   | 'arc_converge'
+  | 'arc_inout'
   | 'highlight_box'
   | 'energy_level'
   | 'lone_pair'
