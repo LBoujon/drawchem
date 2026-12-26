@@ -640,7 +640,7 @@ export default function App() {
   const [arrowAngle, setArrowAngle] = useState<number>(0);
   const [arrowFlip, setArrowFlip] = useState<boolean>(false);
   const [arrowCursor, setArrowCursor] = useState<{ x: number; y: number; alt?: boolean } | null>(null);
-  const [cycleConfig, setCycleConfig] = useState<{ steps: 3 | 4 | 5 | 6; radius: number; preset?: 'suzuki'; angle: number }>({ steps: 3, radius: 115, angle: 0 });
+  const [cycleConfig, setCycleConfig] = useState<{ steps: 3 | 4 | 5 | 6; radius: number; preset?: 'suzuki' | 'heck'; angle: number }>({ steps: 3, radius: 115, angle: 0 });
   const [cycleCursor, setCycleCursor] = useState<{ x: number; y: number } | null>(null);
   const [chainCisIndices, setChainCisIndices] = useState<number[]>([]);
   const [chainLockedBaseAngle, setChainLockedBaseAngle] = useState<number | null>(null);
@@ -2443,15 +2443,21 @@ export default function App() {
   const buildCatalyticCycleNotes = (cx: number, cy: number, cfg = cycleConfig): Note[] => {
     const { steps, radius: R, preset, angle: rotOffset } = cfg;
     const color = activeColor || '#4f46e5';
+    const sideColor = '#0ea5e9';
     const gapDeg = steps <= 3 ? 34 : steps === 4 ? 28 : 22;
     const sweepDeg = Math.max(24, 360 / steps - gapDeg);
+    const titleText = preset === 'suzuki'
+      ? 'Suzuki–Miyaura'
+      : preset === 'heck'
+        ? 'Mizoroki–Heck'
+        : L(`Ciclo (${steps})`, `Cycle (${steps})`);
     const newNotes: Note[] = [
       {
         id: id(),
         x: cx,
         y: cy,
         kind: 'text',
-        text: preset === 'suzuki' ? 'Suzuki-Miyaura' : `Ciclo (${steps})`,
+        text: titleText,
         fontSize: 13,
         bold: true,
         textAlign: 'middle',
@@ -2460,50 +2466,192 @@ export default function App() {
     ];
     const nodeLabels = preset === 'suzuki'
       ? ['Pd(0)L₂', 'Ar–Pd(II)–X', 'Ar–Pd(II)–R']
-      : Array.from({ length: steps }, (_, i) => (i === 0 ? 'Cat' : `Int ${i}`));
-    const stepLabels = preset === 'suzuki'
-      ? ['Adición oxidativa\n+ Ar–X', 'Transmetalación\n+ R–B(OH)₂, base', 'Elim. reductora\n→ Ar–R']
-      : [];
+      : preset === 'heck'
+        ? ['Pd(0)L₂', 'Ar–Pd(II)–X', 'ArCH₂–CH(R)PdX', 'H–Pd(II)–X']
+        : Array.from({ length: steps }, (_, i) => (i === 0 ? 'Cat' : `Int ${i}`));
+
+    type StepSpec = {
+      name: string;
+      arrowKind: 'converge' | 'inout' | 'diverge';
+      inLabel?: string;
+      outLabel?: string;
+    };
+    const stepSpecs: StepSpec[] = preset === 'suzuki'
+      ? [
+          { name: L('Adición oxidativa', 'Oxidative addition'), arrowKind: 'converge', inLabel: 'Ar–X' },
+          { name: L('Transmetalación', 'Transmetallation'), arrowKind: 'inout', inLabel: 'R–B(OH)₂ + base', outLabel: '[X–B(OH)₂]' },
+          { name: L('Elim. reductora', 'Reductive elim.'), arrowKind: 'diverge', outLabel: 'Ar–R' },
+        ]
+      : preset === 'heck'
+        ? [
+            { name: L('Adición oxidativa', 'Oxidative addition'), arrowKind: 'converge', inLabel: 'Ar–X' },
+            { name: L('Inserción migratoria', 'Migratory insertion'), arrowKind: 'converge', inLabel: 'R–CH=CH₂' },
+            { name: L('β-Eliminación', 'β-Elimination'), arrowKind: 'diverge', outLabel: '(E)-Ar–CH=CH–R' },
+            { name: L('Elim. reductora', 'Reductive elim.'), arrowKind: 'inout', inLabel: 'Base', outLabel: '[Base–H]⁺ X⁻' },
+          ]
+        : [];
 
     for (let i = 0; i < steps; i += 1) {
       const aNodeDeg = -90 + rotOffset + (360 / steps) * i;
       const aNode = (aNodeDeg * Math.PI) / 180;
+      const nodePad = preset ? 14 : 6;
       newNotes.push({
         id: id(),
-        x: cx + Math.cos(aNode) * (R + 6),
-        y: cy + Math.sin(aNode) * (R + 6),
+        x: cx + Math.cos(aNode) * (R + nodePad),
+        y: cy + Math.sin(aNode) * (R + nodePad),
         kind: 'text',
         text: nodeLabels[i],
-        fontSize: 14,
+        fontSize: 13,
         bold: true,
         textAlign: 'middle',
       });
 
       const aMidDeg = -90 + rotOffset + (360 / steps) * (i + 0.5);
       const aMid = (aMidDeg * Math.PI) / 180;
+      const ox = Math.cos(aMid), oy = Math.sin(aMid);
+      const mx = cx + ox * R;
+      const my = cy + oy * R;
+      const tangentDeg = ((aMidDeg + 90) % 360 + 360) % 360;
+      const tRad = (tangentDeg * Math.PI) / 180;
+      const tx = Math.cos(tRad), ty = Math.sin(tRad);
+
       newNotes.push({
         id: id(),
-        x: cx + Math.cos(aMid) * R,
-        y: cy + Math.sin(aMid) * R,
+        x: mx,
+        y: my,
         kind: 'arc_arrow',
         radius: R,
         sweepDeg,
         strokeWidth: arrowWidth,
-        angle: ((aMidDeg + 90) % 360 + 360) % 360,
+        angle: tangentDeg,
         color,
       });
 
-      if (stepLabels[i]) {
+      const spec = stepSpecs[i];
+      if (spec) {
+        // Step name neatly inside the cycle arc
+        const innerR = Math.max(46, R - 34);
         newNotes.push({
           id: id(),
-          x: cx + Math.cos(aMid) * (R + 48),
-          y: cy + Math.sin(aMid) * (R + 48),
+          x: cx + ox * innerR,
+          y: cy + oy * innerR,
           kind: 'text',
-          text: stepLabels[i],
-          fontSize: 11,
+          text: spec.name,
+          fontSize: 10.5,
           textAlign: 'middle',
           color: '#64748b',
         });
+
+        if (spec.arrowKind === 'converge') {
+          const len = 68;
+          newNotes.push({
+            id: id(),
+            x: mx,
+            y: my,
+            kind: 'arc_converge',
+            length: len,
+            strokeWidth: arrowWidth,
+            angle: tangentDeg,
+            flip: false,
+            color: sideColor,
+          });
+          if (spec.inLabel) {
+            const tailX = mx - len * 0.82 * tx + len * 0.56 * ox;
+            const tailY = my - len * 0.82 * ty + len * 0.56 * oy;
+            newNotes.push({
+              id: id(),
+              x: tailX + ox * 14 - tx * 10,
+              y: tailY + oy * 14 - ty * 10,
+              kind: 'text',
+              text: spec.inLabel,
+              fontSize: 12,
+              bold: true,
+              textAlign: 'middle',
+              color: sideColor,
+            });
+          }
+        } else if (spec.arrowKind === 'inout') {
+          const len = 84;
+          const g = getArcInOutGeometry(len, false);
+          newNotes.push({
+            id: id(),
+            x: mx,
+            y: my,
+            kind: 'arc_inout',
+            length: len,
+            strokeWidth: arrowWidth,
+            angle: tangentDeg,
+            flip: false,
+            color: sideColor,
+          });
+          const outDist = Math.abs(g.y1);
+          const span = Math.abs(g.x1);
+          if (spec.inLabel) {
+            newNotes.push({
+              id: id(),
+              x: mx - (span + 16) * tx + (outDist + 16) * ox,
+              y: my - (span + 16) * ty + (outDist + 16) * oy,
+              kind: 'text',
+              text: spec.inLabel,
+              fontSize: 11.5,
+              bold: true,
+              textAlign: 'middle',
+              color: sideColor,
+            });
+          }
+          if (spec.outLabel) {
+            newNotes.push({
+              id: id(),
+              x: mx + (span + 18) * tx + (outDist + 16) * ox,
+              y: my + (span + 18) * ty + (outDist + 16) * oy,
+              kind: 'text',
+              text: spec.outLabel,
+              fontSize: 11.5,
+              bold: true,
+              textAlign: 'middle',
+              color: '#10b981',
+            });
+          }
+        } else if (spec.arrowKind === 'diverge') {
+          const rDiv = 66;
+          const sDiv = 68;
+          const hDiv = ((sDiv / 2) * Math.PI) / 180;
+          const x1 = -rDiv * Math.sin(hDiv);
+          const y1 = -rDiv * (1 - Math.cos(hDiv));
+          const rotDeg = ((tangentDeg - sDiv / 2) % 360 + 360) % 360;
+          const rot = (rotDeg * Math.PI) / 180;
+          const offX = x1 * Math.cos(rot) - y1 * Math.sin(rot);
+          const offY = x1 * Math.sin(rot) + y1 * Math.cos(rot);
+          const px = mx - offX;
+          const py = my - offY;
+          newNotes.push({
+            id: id(),
+            x: px,
+            y: py,
+            kind: 'arc_arrow',
+            radius: rDiv,
+            sweepDeg: sDiv,
+            strokeWidth: arrowWidth,
+            angle: rotDeg,
+            flip: true,
+            color: '#10b981',
+          });
+          if (spec.outLabel) {
+            const tipX = px + (-x1 * Math.cos(rot) - y1 * Math.sin(rot));
+            const tipY = py + (-x1 * Math.sin(rot) + y1 * Math.cos(rot));
+            newNotes.push({
+              id: id(),
+              x: tipX + ox * 18 + tx * 10,
+              y: tipY + oy * 18 + ty * 10,
+              kind: 'text',
+              text: spec.outLabel,
+              fontSize: 12,
+              bold: true,
+              textAlign: 'middle',
+              color: '#10b981',
+            });
+          }
+        }
       }
     }
     return newNotes;
@@ -2514,12 +2662,23 @@ export default function App() {
     setSelected(newNotes.map((n) => n.id));
     setCycleCursor(null);
     setTool('select');
-    setNotice(cycleConfig.preset === 'suzuki' ? 'Ciclo circular de Suzuki-Miyaura colocado' : `Ciclo circular de ${cycleConfig.steps} etapas colocado`);
+    setNotice(
+      cycleConfig.preset === 'suzuki'
+        ? L('Ciclo circular de Suzuki–Miyaura colocado', 'Suzuki–Miyaura catalytic cycle placed')
+        : cycleConfig.preset === 'heck'
+          ? L('Ciclo circular de Mizoroki–Heck colocado', 'Mizoroki–Heck catalytic cycle placed')
+          : L(`Ciclo circular de ${cycleConfig.steps} etapas colocado`, `${cycleConfig.steps}-step circular cycle placed`),
+    );
   };
-  const activateCatalyticCycle = (steps: 3 | 4 | 5 | 6, preset?: 'suzuki') => {
-    setCycleConfig((prev) => ({ ...prev, steps, preset }));
+  const activateCatalyticCycle = (steps: 3 | 4 | 5 | 6, preset?: 'suzuki' | 'heck') => {
+    setCycleConfig((prev) => ({
+      ...prev,
+      steps,
+      preset,
+      radius: preset === 'heck' ? Math.max(135, prev.radius) : preset === 'suzuki' ? Math.max(125, prev.radius) : prev.radius,
+    }));
     setTool('catalytic_cycle');
-    setNotice('Mueve el ratón donde quieras colocar el ciclo y haz 1 clic (R para girar)');
+    setNotice(L('Mueve el ratón donde quieras colocar el ciclo y haz 1 clic (R para girar)', 'Move the cursor where you want to place the cycle and click once (R to rotate)'));
   };
   const insertJablonskiDiagram = () => {
     const baseX = drawing.atoms.length ? Math.max(...drawing.atoms.map((a) => a.x)) + 170 : 420;
@@ -3827,7 +3986,8 @@ export default function App() {
                 <button type="button" className={tool === 'catalytic_cycle' && !cycleConfig.preset && cycleConfig.steps === 4 ? 'active' : ''} onClick={() => activateCatalyticCycle(4)} title={L('Colocar ciclo circular de 4 arcos donde hagas clic', 'Place 4-arc circular cycle where you click')}>{L('↻ 4 arcos', '↻ 4 arcs')}</button>
                 <button type="button" className={tool === 'catalytic_cycle' && !cycleConfig.preset && cycleConfig.steps === 5 ? 'active' : ''} onClick={() => activateCatalyticCycle(5)} title={L('Colocar ciclo circular de 5 arcos donde hagas clic', 'Place 5-arc circular cycle where you click')}>{L('↻ 5 arcos', '↻ 5 arcs')}</button>
                 <button type="button" className={tool === 'catalytic_cycle' && !cycleConfig.preset && cycleConfig.steps === 6 ? 'active' : ''} onClick={() => activateCatalyticCycle(6)} title={L('Colocar ciclo circular de 6 arcos donde hagas clic', 'Place 6-arc circular cycle where you click')}>{L('↻ 6 arcos', '↻ 6 arcs')}</button>
-                <button type="button" className={tool === 'catalytic_cycle' && cycleConfig.preset === 'suzuki' ? 'active' : ''} onClick={() => activateCatalyticCycle(3, 'suzuki')} title={L('Colocar ciclo circular Suzuki-Miyaura (Pd(0)/Pd(II)) donde hagas clic', 'Place Suzuki-Miyaura circular cycle (Pd(0)/Pd(II)) where you click')}>↻ Suzuki</button>
+                <button type="button" className={tool === 'catalytic_cycle' && cycleConfig.preset === 'suzuki' ? 'active' : ''} onClick={() => activateCatalyticCycle(3, 'suzuki')} title={L('Colocar ciclo circular Suzuki–Miyaura (Pd(0)/Pd(II)) con flechas de entrada, entrada/salida y salida', 'Place Suzuki–Miyaura circular cycle (Pd(0)/Pd(II)) with convergent, entry/exit & divergent arrows')}>↻ Suzuki</button>
+                <button type="button" className={tool === 'catalytic_cycle' && cycleConfig.preset === 'heck' ? 'active' : ''} onClick={() => activateCatalyticCycle(4, 'heck')} title={L('Colocar ciclo circular Mizoroki–Heck (4 etapas, Pd(0)/Pd(II)) con flechas catalíticas completas', 'Place Mizoroki–Heck circular cycle (4-step, Pd(0)/Pd(II)) with full catalytic side arrows')}>↻ Heck</button>
               </div>
               {tool === 'catalytic_cycle' && (
                 <div className="subtool-config" style={{ marginTop: 6 }}>
@@ -4186,7 +4346,7 @@ export default function App() {
                       </g>
                     );
                   })}
-                  <text x={cycleCursor.x} y={cycleCursor.y} textAnchor="middle" dominantBaseline="central" fontSize="12" fontWeight="700" fill="#5d6ee5">{cycleConfig.preset === 'suzuki' ? 'Suzuki-Miyaura' : L(`Ciclo (${steps} arcos)`, `Cycle (${steps} arcs)`)}</text>
+                  <text x={cycleCursor.x} y={cycleCursor.y} textAnchor="middle" dominantBaseline="central" fontSize="12" fontWeight="700" fill="#5d6ee5">{cycleConfig.preset === 'suzuki' ? 'Suzuki–Miyaura' : cycleConfig.preset === 'heck' ? 'Mizoroki–Heck' : L(`Ciclo (${steps} arcos)`, `Cycle (${steps} arcs)`)}</text>
                 </g>
               );
             })()}
