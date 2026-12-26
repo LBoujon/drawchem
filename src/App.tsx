@@ -2263,6 +2263,84 @@ export default function App() {
     setEnergyProfileOpen(false);
     setNotice(`Perfil de energía (${states.length} estados) insertado en el lienzo`);
   };
+  const insertCatalyticCycle = (steps: 3 | 4, preset?: 'suzuki') => {
+    const cx = drawing.atoms.length ? Math.max(...drawing.atoms.map((a) => a.x)) + 230 : 480;
+    const cy = drawing.atoms.length
+      ? drawing.atoms.reduce((s, a) => s + a.y, 0) / drawing.atoms.length
+      : 280;
+    const R = steps === 3 ? 115 : 130;
+    const color = activeColor || '#4f46e5';
+    const newNotes: Note[] = [
+      {
+        id: id(),
+        x: cx,
+        y: cy,
+        kind: 'text',
+        text: preset === 'suzuki' ? 'Ciclo\nSuzuki-Miyaura' : `Ciclo\ncatalítico`,
+        fontSize: 13,
+        bold: true,
+        textAlign: 'middle',
+        color,
+      },
+    ];
+    const nodeLabels = preset === 'suzuki'
+      ? ['Pd(0)L₂', 'Ar–Pd(II)–X', 'Ar–Pd(II)–R']
+      : steps === 3
+        ? ['Cat (0)', 'Int I', 'Int II']
+        : ['Cat', 'Int I', 'Int II', 'Int III'];
+    const stepLabels = preset === 'suzuki'
+      ? ['Adición oxidativa\nAr–X', 'Transmetalación\nR–B(OH)₂, base', 'Elim. reductora\nAr–R']
+      : [];
+
+    for (let i = 0; i < steps; i += 1) {
+      const aNode = (-90 + (360 / steps) * i) * (Math.PI / 180);
+      newNotes.push({
+        id: id(),
+        x: cx + Math.cos(aNode) * (R + 18),
+        y: cy + Math.sin(aNode) * (R + 18),
+        kind: 'text',
+        text: nodeLabels[i],
+        fontSize: 14,
+        bold: true,
+        textAlign: 'middle',
+      });
+
+      const aMidDeg = -90 + (360 / steps) * (i + 0.5);
+      const aMid = aMidDeg * (Math.PI / 180);
+      const ax = cx + Math.cos(aMid) * (R - 6);
+      const ay = cy + Math.sin(aMid) * (R - 6);
+      // Tangent clockwise angle
+      const tangDeg = aMidDeg + 90;
+      newNotes.push({
+        id: id(),
+        x: ax,
+        y: ay,
+        kind: 'arrow',
+        length: steps === 3 ? 88 : 78,
+        strokeWidth: 2,
+        angle: ((tangDeg % 360) + 360) % 360,
+        color,
+      });
+
+      if (stepLabels[i]) {
+        newNotes.push({
+          id: id(),
+          x: cx + Math.cos(aMid) * (R + 54),
+          y: cy + Math.sin(aMid) * (R + 54),
+          kind: 'text',
+          text: stepLabels[i],
+          fontSize: 11,
+          textAlign: 'middle',
+          color: '#64748b',
+        });
+      }
+    }
+
+    commit({ ...drawing, notes: [...drawing.notes, ...newNotes] });
+    setSelected(newNotes.map((n) => n.id));
+    setTool('select');
+    setNotice(preset === 'suzuki' ? 'Ciclo catalítico de Suzuki-Miyaura insertado' : `Ciclo catalítico de ${steps} etapas insertado`);
+  };
   const insertJablonskiDiagram = () => {
     const baseX = drawing.atoms.length ? Math.max(...drawing.atoms.map((a) => a.x)) + 170 : 420;
     const baseY = 330;
@@ -3510,6 +3588,12 @@ export default function App() {
                     <button key={deg} type="button" className={arrowAngle === deg ? 'active' : ''} onClick={() => setArrowAngle(deg)}>{deg === 270 ? '−90°' : `${deg}°`}</button>
                   ))}
                 </div>
+              </div>
+              <div className="orbital-subhead" style={{ marginTop: 8 }}>Ciclos catalíticos</div>
+              <div className="gp-chips">
+                <button type="button" onClick={() => insertCatalyticCycle(3)} title="Insertar ciclo catalítico editable de 3 etapas">↻ Ciclo 3</button>
+                <button type="button" onClick={() => insertCatalyticCycle(4)} title="Insertar ciclo catalítico editable de 4 etapas">↻ Ciclo 4</button>
+                <button type="button" onClick={() => insertCatalyticCycle(3, 'suzuki')} title="Insertar plantilla editable del ciclo Suzuki-Miyaura (Pd(0)/Pd(II))">↻ Suzuki</button>
               </div>
             </>}
           </div>
