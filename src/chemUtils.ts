@@ -38,6 +38,7 @@ export type NoteKind =
   | 'curved'
   | 'fishhook'
   | 'arc_arrow'
+  | 'arc_converge'
   | 'highlight_box'
   | 'energy_level'
   | 'lone_pair'
@@ -73,6 +74,7 @@ export type Note = {
   strokeWidth?: number; // arrow / line thickness in px
   radius?: number; // circular arc arrow radius in px
   sweepDeg?: number; // circular arc arrow angular span in degrees
+  flip?: boolean; // mirror convergent/curved arrow across its tangent axis
   angle?: number; // degrees
   size?: number; // orbital / lone pair size in px
   showSigns?: boolean; // show +/- orbital wave-function phase signs

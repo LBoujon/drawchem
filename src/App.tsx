@@ -26,7 +26,7 @@ type Tool =
   | 'select' | 'lasso' | 'pan' | 'bond' | 'double' | 'triple' | 'wedge' | 'hash' | 'wavy' | 'aromatic' | 'dative' | 'hbond'
   | 'ring' | 'atom' | 'chain' | 'text' | 'latex' | 'arrow' | 'equilibrium' | 'retro'
   | 'hv_arrow' | 'nonrad_arrow' | 'dashed_arrow' | 'energy_level' | 'highlight_box'
-  | 'curved' | 'fishhook' | 'arc_arrow' | 'catalytic_cycle' | 'plus' | 'bracket' | 'polymer' | 'erase' | 'cip'
+  | 'curved' | 'fishhook' | 'arc_arrow' | 'arc_converge' | 'catalytic_cycle' | 'plus' | 'bracket' | 'polymer' | 'erase' | 'cip'
   | 'mirror'
   | 'lone_pair' | 'radical'
   | 'orbital_s' | 'orbital_s_empty'
@@ -122,7 +122,7 @@ function isHexDark(hex: string): boolean {
   const b = parseInt(full.slice(4, 6), 16) / 255;
   return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.45;
 }
-const ARROW_TOOL_SET = new Set<string>(['arrow', 'equilibrium', 'retro', 'hv_arrow', 'nonrad_arrow', 'dashed_arrow', 'curved', 'fishhook', 'arc_arrow']);
+const ARROW_TOOL_SET = new Set<string>(['arrow', 'equilibrium', 'retro', 'hv_arrow', 'nonrad_arrow', 'dashed_arrow', 'curved', 'fishhook', 'arc_arrow', 'arc_converge']);
 const documentPresets: DocumentStyle[] = [
   { id: 'acs', name: 'ACS Document 1996', font: 'Arial, Helvetica, sans-serif', labelSize: 18, bondWidth: 1.6, doubleGap: 18, cpk: true, darkCanvas: false, transparent: true, pngResolution: 600, showMethyl: false },
   { id: 'rsc', name: 'RSC / CrystEngComm', font: 'Arial, Helvetica, sans-serif', labelSize: 16, bondWidth: 1.4, doubleGap: 16, cpk: false, darkCanvas: false, transparent: true, pngResolution: 600, showMethyl: false },
@@ -203,6 +203,7 @@ function Icon({ name, size = 18 }: { name: string; size?: number }) {
     curved: <><path d="M3 18C8 5 16 5 21 12"/><path d="m16 10 5 2-3 4"/></>,
     fishhook: <><path d="M3 18C8 5 16 5 21 12"/><path d="m16 10 5 2-3 4"/><circle cx="21" cy="12" r="1.4" fill="currentColor"/></>,
     arc_arrow: <><path d="M5 17A10 10 0 0 1 19 8"/><path d="m15 5 4 3-3.5 3.5"/></>,
+    arc_converge: <><path d="M4 18A11 11 0 0 1 20 12" opacity=".4" strokeDasharray="2 2"/><path d="M5 6C7 11 11 13 20 13"/><path d="m16 9.5 4 3.5-4 3.5"/></>,
     plus: <><path d="M12 5v14M5 12h14"/></>, bracket: <><path d="M9 4H5v16h4m6-16h4v16h-4"/></>,
     undo: <><path d="M9 14 4 9l5-5"/><path d="M4 9h9a6 6 0 0 1 0 12h-2"/></>, redo: <><path d="m15 14 5-5-5-5"/><path d="M20 9h-9a6 6 0 0 0 0 12h2"/></>,
     download: <><path d="M12 3v12m-5-5 5 5 5-5M4 19v2h16v-2"/></>, moon: <path d="M20 15.5A8 8 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5z"/>,
@@ -619,7 +620,8 @@ export default function App() {
   const [arrowLength, setArrowLength] = useState<number>(92);
   const [arrowWidth, setArrowWidth] = useState<number>(1.8);
   const [arrowAngle, setArrowAngle] = useState<number>(0);
-  const [arrowCursor, setArrowCursor] = useState<{ x: number; y: number } | null>(null);
+  const [arrowFlip, setArrowFlip] = useState<boolean>(false);
+  const [arrowCursor, setArrowCursor] = useState<{ x: number; y: number; alt?: boolean } | null>(null);
   const [cycleConfig, setCycleConfig] = useState<{ steps: 3 | 4 | 5 | 6; radius: number; preset?: 'suzuki'; angle: number }>({ steps: 3, radius: 115, angle: 0 });
   const [cycleCursor, setCycleCursor] = useState<{ x: number; y: number } | null>(null);
   const [chainCisIndices, setChainCisIndices] = useState<number[]>([]);
@@ -1287,6 +1289,96 @@ export default function App() {
     commit({ ...drawing, atoms: target ? drawing.atoms : [...drawing.atoms, atom], bonds: [...drawing.bonds, { id: id(), a: a.id, b: atom.id, kind }] });
     setSelected([atom.id]); setBondStart(null);
   };
+  const computeCatalyticSnap = (
+    kind: NoteKind,
+    p: { x: number; y: number },
+    baseAngle: number,
+    excludeNoteId?: string,
+    bypass = false,
+  ): {
+    x: number;
+    y: number;
+    angle: number;
+    radius?: number;
+    snapped: boolean;
+    snapKind?: 'center' | 'circle';
+    circleCenter?: { x: number; y: number; r: number };
+  } => {
+    if (bypass || (kind !== 'arc_converge' && kind !== 'arc_arrow')) {
+      return { x: p.x, y: p.y, angle: baseAngle, snapped: false };
+    }
+    const arcs = drawing.notes.filter((n) => n.kind === 'arc_arrow' && n.id !== excludeNoteId);
+    if (!arcs.length) return { x: p.x, y: p.y, angle: baseAngle, snapped: false };
+
+    let best: {
+      distErr: number;
+      x: number;
+      y: number;
+      angle: number;
+      radius: number;
+      snapKind: 'center' | 'circle';
+      circleCenter: { x: number; y: number; r: number };
+    } | null = null;
+
+    for (const arc of arcs) {
+      const R = arc.radius ?? 115;
+      const theta = ((arc.angle ?? 0) * Math.PI) / 180;
+      const cx = arc.x - R * Math.sin(theta);
+      const cy = arc.y + R * Math.cos(theta);
+
+      // Priority 1: dead-center snap on an arc_arrow's midpoint (ideal for convergent entry)
+      const dMid = Math.hypot(p.x - arc.x, p.y - arc.y);
+      if (kind === 'arc_converge' && dMid <= 22) {
+        if (!best || dMid - 100 < best.distErr) {
+          best = {
+            distErr: dMid - 100,
+            x: arc.x,
+            y: arc.y,
+            angle: ((arc.angle ?? 0) % 360 + 360) % 360,
+            radius: R,
+            snapKind: 'center',
+            circleCenter: { x: cx, y: cy, r: R },
+          };
+        }
+        continue;
+      }
+
+      // Priority 2: concentric circle snap with automatic clockwise tangent alignment
+      const vx = p.x - cx;
+      const vy = p.y - cy;
+      const dCenter = Math.hypot(vx, vy);
+      const radialErr = Math.abs(dCenter - R);
+      if (radialErr <= 36 && dCenter > 8) {
+        const phi = Math.atan2(vy, vx);
+        const sx = cx + R * Math.cos(phi);
+        const sy = cy + R * Math.sin(phi);
+        const tangentDeg = Math.round((((phi * 180) / Math.PI + 90) % 360 + 360) % 360);
+        if (!best || radialErr < best.distErr) {
+          best = {
+            distErr: radialErr,
+            x: sx,
+            y: sy,
+            angle: tangentDeg,
+            radius: R,
+            snapKind: 'circle',
+            circleCenter: { x: cx, y: cy, r: R },
+          };
+        }
+      }
+    }
+
+    if (!best) return { x: p.x, y: p.y, angle: baseAngle, snapped: false };
+    return {
+      x: best.x,
+      y: best.y,
+      angle: best.angle,
+      radius: best.radius,
+      snapped: true,
+      snapKind: best.snapKind,
+      circleCenter: best.circleCenter,
+    };
+  };
+
   const computeOrbitalSnap = (
     kind: NoteKind,
     p: { x: number; y: number },
@@ -1432,20 +1524,27 @@ export default function App() {
       placeCatalyticCycleAt(p);
       return;
     }
-    if (['arrow', 'equilibrium', 'retro', 'hv_arrow', 'nonrad_arrow', 'dashed_arrow', 'energy_level', 'highlight_box', 'curved', 'fishhook', 'arc_arrow', 'plus', 'bracket', 'polymer'].includes(tool)) {
+    if (['arrow', 'equilibrium', 'retro', 'hv_arrow', 'nonrad_arrow', 'dashed_arrow', 'energy_level', 'highlight_box', 'curved', 'fishhook', 'arc_arrow', 'arc_converge', 'plus', 'bracket', 'polymer'].includes(tool)) {
       const kind = tool as NoteKind;
       const isArrow = ARROW_TOOL_SET.has(kind);
+      const catSnap = (kind === 'arc_converge' || kind === 'arc_arrow')
+        ? computeCatalyticSnap(kind, p, arrowAngle, undefined, event.altKey)
+        : null;
+      const placeX = catSnap?.snapped ? catSnap.x : p.x;
+      const placeY = catSnap?.snapped ? catSnap.y : p.y;
+      const placeAngle = catSnap?.snapped ? catSnap.angle : (isArrow ? arrowAngle : 0);
       const newNote: Note = {
         id: id(),
-        x: p.x,
-        y: p.y,
+        x: placeX,
+        y: placeY,
         kind,
-        cx: p.x + 8,
-        cy: p.y - 40,
+        cx: placeX + 8,
+        cy: placeY - 40,
         length: isArrow ? arrowLength : 92,
         ...(isArrow ? { strokeWidth: arrowWidth } : {}),
-        ...(kind === 'arc_arrow' ? { radius: Math.max(40, arrowLength), sweepDeg: 72 } : {}),
-        angle: isArrow ? arrowAngle : 0,
+        ...(kind === 'arc_arrow' ? { radius: catSnap?.radius ?? Math.max(40, arrowLength), sweepDeg: 72 } : {}),
+        ...(kind === 'arc_converge' ? { flip: arrowFlip } : {}),
+        angle: placeAngle,
         ...(kind === 'polymer' ? { subscript: 'n' } : {}),
         ...(kind === 'hv_arrow' ? { topText: 'hν' } : {}),
         ...(kind === 'nonrad_arrow' ? { topText: 'ISC / IC', angle: arrowAngle || 90, length: arrowLength } : {}),
@@ -1646,7 +1745,7 @@ export default function App() {
       return;
     }
     if (ARROW_TOOL_SET.has(tool)) {
-      setArrowCursor(p);
+      setArrowCursor({ x: p.x, y: p.y, alt: event.altKey });
       return;
     }
     if (tool === 'catalytic_cycle') {
@@ -1761,6 +1860,19 @@ export default function App() {
       setDrawing((d) => {
         const movedAtoms = d.atoms.filter((a) => selected.includes(a.id));
         const movedNotes = d.notes.filter((n) => selected.includes(n.id));
+        // Magnetic snap when dragging a single catalytic arrow (arc_converge or arc_arrow) near another catalytic arc
+        if (!movedAtoms.length && movedNotes.length === 1 && (movedNotes[0].kind === 'arc_converge' || movedNotes[0].kind === 'arc_arrow') && !event.altKey) {
+          const catNote = movedNotes[0];
+          const snapped = computeCatalyticSnap(catNote.kind, p, catNote.angle ?? 0, catNote.id, false);
+          if (snapped.snapped) {
+            dx = snapped.x - catNote.x;
+            dy = snapped.y - catNote.y;
+            return {
+              ...d,
+              notes: d.notes.map((n) => n.id === catNote.id ? { ...n, x: snapped.x, y: snapped.y, angle: snapped.angle } : n),
+            };
+          }
+        }
         // Magnetic atom/bond snap when dragging a single orbital or lone pair
         if (!movedAtoms.length && movedNotes.length === 1 && ORBITAL_KIND_SET.has(movedNotes[0].kind) && !event.altKey) {
           const orb = movedNotes[0];
@@ -3273,6 +3385,13 @@ export default function App() {
       }
     }
 
+    // Flip convergent catalytic arrow side before placing (F)
+    if (tool === 'arc_converge' && !atom && key === 'f') {
+      event.preventDefault();
+      setArrowFlip((f) => !f);
+      return;
+    }
+
     // Rotate ring template, mirror plane, orbital, arrow, or catalytic cycle preview before placing (R, [, ])
     if ((tool === 'ring' || tool === 'mirror' || tool === 'catalytic_cycle' || ORBITAL_KIND_SET.has(tool) || ARROW_TOOL_SET.has(tool)) && !atom && (key === 'r' || event.key === ']' || event.key === '[')) {
       event.preventDefault();
@@ -3346,6 +3465,19 @@ export default function App() {
         const rad = ((n.angle ?? 0) * Math.PI) / 180;
         const c = Math.cos(rad), s = Math.sin(rad);
         const pts: [number, number][] = [[0, 0], [x1, y1], [x2, y2]];
+        for (const [px, py] of pts) {
+          const wx = n.x + px * c - py * s;
+          const wy = n.y + px * s + py * c;
+          minXs.push(wx - 10); maxXs.push(wx + 10);
+          minYs.push(wy - 10); maxYs.push(wy + 10);
+        }
+        continue;
+      } else if (n.kind === 'arc_converge') {
+        const L = n.length ?? 86;
+        const fl = n.flip ? -1 : 1;
+        const rad = ((n.angle ?? 0) * Math.PI) / 180;
+        const c = Math.cos(rad), s = Math.sin(rad);
+        const pts: [number, number][] = [[-L * 0.82, -L * 0.56 * fl], [0, 0], [L * 0.34, 0]];
         for (const [px, py] of pts) {
           const wx = n.x + px * c - py * s;
           const wy = n.y + px * s + py * c;
@@ -3607,7 +3739,7 @@ export default function App() {
           <div className="tool-group">
             <button className="group-toggle" onClick={() => toggleSection('reaction')}><span>{t('secReaction')}</span><span className="chev">{openSections.reaction ? '▾' : '▸'}</span></button>
             {openSections.reaction && <>
-              <div className="tool-grid">{(['arrow', 'arc_arrow', 'curved', 'fishhook', 'equilibrium', 'retro', 'plus', 'bracket'] as Tool[]).map((rt) => <button key={rt} title={({ arrow: L('Flecha (doble clic para condiciones)', 'Reaction arrow (double-click for conditions)'), arc_arrow: L('Flecha en arco circular (para ciclos catalíticos)', 'Circular arc arrow (for catalytic cycles)'), equilibrium: L('Equilibrio', 'Equilibrium'), retro: L('Retrosíntesis', 'Retrosynthesis'), curved: L('Flecha curva (2 e⁻)', 'Curved arrow (2 e⁻)'), fishhook: L('Flecha radical (1 e⁻)', 'Fishhook radical arrow (1 e⁻)'), plus: L('Signo más', 'Plus sign'), bracket: L('Corchetes', 'Brackets') } as Partial<Record<Tool, string>>)[rt] ?? rt} className={`tool-button ${tool === rt ? 'active' : ''}`} onClick={() => setTool(rt)}><Icon name={rt}/></button>)}</div>
+              <div className="tool-grid">{(['arrow', 'arc_arrow', 'arc_converge', 'curved', 'fishhook', 'equilibrium', 'retro', 'plus', 'bracket'] as Tool[]).map((rt) => <button key={rt} title={({ arrow: L('Flecha (doble clic para condiciones)', 'Reaction arrow (double-click for conditions)'), arc_arrow: L('Flecha en arco circular (con imán a otros arcos catalíticos)', 'Circular arc arrow (snaps to catalytic cycles)'), arc_converge: L('Flecha convergente de ciclo (se imanta al ciclo en el mismo sentido · F invertir)', 'Convergent cycle arrow (snaps tangentially in cycle direction · F flip)'), equilibrium: L('Equilibrio', 'Equilibrium'), retro: L('Retrosíntesis', 'Retrosynthesis'), curved: L('Flecha curva (2 e⁻)', 'Curved arrow (2 e⁻)'), fishhook: L('Flecha radical (1 e⁻)', 'Fishhook radical arrow (1 e⁻)'), plus: L('Signo más', 'Plus sign'), bracket: L('Corchetes', 'Brackets') } as Partial<Record<Tool, string>>)[rt] ?? rt} className={`tool-button ${tool === rt ? 'active' : ''}`} onClick={() => setTool(rt)}><Icon name={rt}/></button>)}</div>
               <div className="subtool-config">
                 <div className="sp-label-row">
                   <span>{L('Largo flecha', 'Arrow length')}</span>
@@ -3791,6 +3923,14 @@ export default function App() {
                       const arcD = `M${x1.toFixed(1)} ${y1.toFixed(1)} A${R} ${R} 0 ${S > 180 ? 1 : 0} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`;
                       const headD = `M${(x2 - tx * 9 - nx * 5).toFixed(1)} ${(y2 - ty * 9 - ny * 5).toFixed(1)} L${x2.toFixed(1)} ${y2.toFixed(1)} L${(x2 - tx * 9 + nx * 5).toFixed(1)} ${(y2 - ty * 9 + ny * 5).toFixed(1)}`;
                       return <><path d={arcD} fill="none" stroke="transparent" strokeWidth="14"/><path d={arcD} fill="none"/><path d={headD} fill="none"/></>;
+                    })()}
+                    {note.kind === 'arc_converge' && (() => {
+                      const fl = note.flip ? -1 : 1;
+                      const x0 = -len * 0.82, y0 = -len * 0.56 * fl;
+                      const x2 = len * 0.34;
+                      const pathD = `M${x0.toFixed(1)} ${y0.toFixed(1)} C${(-len * 0.58).toFixed(1)} ${(-len * 0.08 * fl).toFixed(1)} ${(-len * 0.22).toFixed(1)} 0 ${x2.toFixed(1)} 0`;
+                      const headD = `M${(x2 - 8).toFixed(1)} -5 L${x2.toFixed(1)} 0 L${(x2 - 8).toFixed(1)} 5`;
+                      return <><path d={pathD} fill="none" stroke="transparent" strokeWidth="14"/><path d={pathD} fill="none"/><path d={headD} fill="none"/></>;
                     })()}
                     {ORBITAL_KIND_SET.has(note.kind) && renderOrbitalSvg(note.kind, strokeCol, note.size ?? 28, Boolean(note.showSigns))}
                   </g>
@@ -3988,33 +4128,56 @@ export default function App() {
               const half = arrowLength / 2;
               const isCurved = tool === 'curved' || tool === 'fishhook';
               const isArc = tool === 'arc_arrow';
-              const arcR = Math.max(40, arrowLength);
+              const isConverge = tool === 'arc_converge';
+              const catSnap = (isArc || isConverge)
+                ? computeCatalyticSnap(tool as NoteKind, arrowCursor, arrowAngle, undefined, Boolean(arrowCursor.alt))
+                : null;
+              const px = catSnap?.snapped ? catSnap.x : arrowCursor.x;
+              const py = catSnap?.snapped ? catSnap.y : arrowCursor.y;
+              const ang = catSnap?.snapped ? catSnap.angle : arrowAngle;
+              const arcR = catSnap?.radius ?? Math.max(40, arrowLength);
               const arcH = (36 * Math.PI) / 180;
               const ax1 = -arcR * Math.sin(arcH), ay1 = arcR * (1 - Math.cos(arcH));
               const ax2 = arcR * Math.sin(arcH), ay2 = ay1;
               const atx = Math.cos(arcH), aty = Math.sin(arcH);
+              const fl = arrowFlip ? -1 : 1;
+              const cx0 = -arrowLength * 0.82, cy0 = -arrowLength * 0.56 * fl;
+              const cx2 = arrowLength * 0.34;
               return (
-                <g transform={`translate(${arrowCursor.x} ${arrowCursor.y}) rotate(${arrowAngle})`} stroke="#5d6ee5" strokeWidth={arrowWidth} strokeLinecap="round" strokeLinejoin="round" fill="none" pointerEvents="none" opacity="0.62">
-                  {isArc ? (
+                <g pointerEvents="none">
+                  {catSnap?.snapped && catSnap.circleCenter && (
                     <>
-                      <path d={`M${ax1.toFixed(1)} ${ay1.toFixed(1)} A${arcR} ${arcR} 0 0 1 ${ax2.toFixed(1)} ${ay2.toFixed(1)}`}/>
-                      <path d={`M${(ax2 - atx * 9 + aty * 5).toFixed(1)} ${(ay2 - aty * 9 - atx * 5).toFixed(1)} L${ax2.toFixed(1)} ${ay2.toFixed(1)} L${(ax2 - atx * 9 - aty * 5).toFixed(1)} ${(ay2 - aty * 9 + atx * 5).toFixed(1)}`}/>
-                    </>
-                  ) : isCurved ? (
-                    <>
-                      <path d={`M${-half} 16 Q0 -22 ${half} -16`}/>
-                      <path d={`M${half - 8} -22 L${half} -16 L${half - 10} -12`}/>
-                    </>
-                  ) : tool === 'equilibrium' ? (
-                    <path d={`M${-half} -4 H${half} l-8 -5 M${half} 4 H${-half} l8 5`}/>
-                  ) : tool === 'retro' ? (
-                    <><line x1={half} y1="-3" x2={-half + 6} y2="-3"/><line x1={half} y1="3" x2={-half + 6} y2="3"/><path d={`M${-half + 10} -7 L${-half} 0 L${-half + 10} 7`}/></>
-                  ) : (
-                    <>
-                      <line x1={-half} y1="0" x2={half} y2="0" strokeDasharray={tool === 'dashed_arrow' ? '5 4' : undefined}/>
-                      <path d={`M${half - 8} -5 L${half} 0 L${half - 8} 5`}/>
+                      <circle cx={catSnap.circleCenter.x} cy={catSnap.circleCenter.y} r={catSnap.circleCenter.r} fill="none" stroke="#10b981" strokeWidth="1.1" strokeDasharray="4 4" opacity="0.45"/>
+                      <circle cx={px} cy={py} r={catSnap.snapKind === 'center' ? 5.5 : 4} fill="#10b981" fillOpacity="0.85" stroke="#ffffff" strokeWidth="1.5"/>
                     </>
                   )}
+                  <g transform={`translate(${px} ${py}) rotate(${ang})`} stroke={catSnap?.snapped ? '#10b981' : '#5d6ee5'} strokeWidth={arrowWidth} strokeLinecap="round" strokeLinejoin="round" fill="none" opacity="0.72">
+                    {isArc ? (
+                      <>
+                        <path d={`M${ax1.toFixed(1)} ${ay1.toFixed(1)} A${arcR} ${arcR} 0 0 1 ${ax2.toFixed(1)} ${ay2.toFixed(1)}`}/>
+                        <path d={`M${(ax2 - atx * 9 + aty * 5).toFixed(1)} ${(ay2 - aty * 9 - atx * 5).toFixed(1)} L${ax2.toFixed(1)} ${ay2.toFixed(1)} L${(ax2 - atx * 9 - aty * 5).toFixed(1)} ${(ay2 - aty * 9 + atx * 5).toFixed(1)}`}/>
+                      </>
+                    ) : isConverge ? (
+                      <>
+                        <path d={`M${cx0.toFixed(1)} ${cy0.toFixed(1)} C${(-arrowLength * 0.58).toFixed(1)} ${(-arrowLength * 0.08 * fl).toFixed(1)} ${(-arrowLength * 0.22).toFixed(1)} 0 ${cx2.toFixed(1)} 0`}/>
+                        <path d={`M${(cx2 - 8).toFixed(1)} -5 L${cx2.toFixed(1)} 0 L${(cx2 - 8).toFixed(1)} 5`}/>
+                      </>
+                    ) : isCurved ? (
+                      <>
+                        <path d={`M${-half} 16 Q0 -22 ${half} -16`}/>
+                        <path d={`M${half - 8} -22 L${half} -16 L${half - 10} -12`}/>
+                      </>
+                    ) : tool === 'equilibrium' ? (
+                      <path d={`M${-half} -4 H${half} l-8 -5 M${half} 4 H${-half} l8 5`}/>
+                    ) : tool === 'retro' ? (
+                      <><line x1={half} y1="-3" x2={-half + 6} y2="-3"/><line x1={half} y1="3" x2={-half + 6} y2="3"/><path d={`M${-half + 10} -7 L${-half} 0 L${-half + 10} 7`}/></>
+                    ) : (
+                      <>
+                        <line x1={-half} y1="0" x2={half} y2="0" strokeDasharray={tool === 'dashed_arrow' ? '5 4' : undefined}/>
+                        <path d={`M${half - 8} -5 L${half} 0 L${half - 8} 5`}/>
+                      </>
+                    )}
+                  </g>
                 </g>
               );
             })()}
@@ -4056,7 +4219,7 @@ export default function App() {
             <input type="range" min={0} max={180} step={1} value={gridAngle} onChange={(e) => setGridAngle(Number(e.target.value))}/>
             <div className="gp-chips">{[{ l: '0°', v: 0 }, { l: L('30° Base', '30° Flat'), v: 30 }, { l: '45°', v: 45 }, { l: '60°', v: 60 }, { l: L('90° Base', '90° Flat'), v: 90 }].map((a) => <button key={a.v} className={gridAngle === a.v ? 'active' : ''} onClick={() => setGridAngle(a.v)}>{a.l}</button>)}</div>
           </label>
-        </div>}{tool === 'ring' && <button onClick={() => { setRotationInput(String(ringAngle)); setRotationDialog('ring'); }} className={ringAngle !== 0 ? 'active' : ''} title={L(`Ángulo de anillo: ${ringAngle}° (R para +30° · Tab o clic para ángulo personalizado)`, `Ring angle: ${ringAngle}° (R for +30° · Tab or click for custom angle)`)} style={{ width: 'auto', padding: '0 8px', fontSize: 12, fontWeight: 700 }}>↻ {ringAngle}°</button>}{tool === 'mirror' && <button onClick={() => { setRotationInput(String(mirrorAngle)); setRotationDialog('mirror'); }} className="active" title={L(`Ángulo del plano espejo: ${mirrorAngle}° (90° = vertical, 0° = horizontal · R o Tab para cambiar)`, `Mirror plane angle: ${mirrorAngle}° (90° = vertical, 0° = horizontal · R or Tab to change)`)} style={{ width: 'auto', padding: '0 8px', fontSize: 12, fontWeight: 700 }}>🪞 {mirrorAngle}°</button>}{ORBITAL_KIND_SET.has(tool) && <button onClick={() => { setRotationInput(String(orbitalAngle)); setRotationDialog('orbital'); }} className={orbitalAngle !== 0 ? 'active' : ''} title={L(`Ángulo del orbital: ${orbitalAngle}° (R para +30° · Tab o clic para ángulo personalizado)`, `Orbital angle: ${orbitalAngle}° (R for +30° · Tab or click for custom angle)`)} style={{ width: 'auto', padding: '0 8px', fontSize: 12, fontWeight: 700 }}>↻ {orbitalAngle}°</button>}{ARROW_TOOL_SET.has(tool) && <button onClick={() => { setRotationInput(String(arrowAngle)); setRotationDialog('arrow'); }} className={arrowAngle !== 0 ? 'active' : ''} title={L(`Ángulo de flecha: ${arrowAngle}° (R para +30° · Tab o clic para ángulo personalizado)`, `Arrow angle: ${arrowAngle}° (R for +30° · Tab or click for custom angle)`)} style={{ width: 'auto', padding: '0 8px', fontSize: 12, fontWeight: 700 }}>↻ {arrowAngle}°</button>}<button onClick={fitToContent} title={L('Encuadrar molécula en pantalla', 'Fit molecule to view')}>⊞</button><span className="qb-sep"/><button onClick={newProject} disabled={!drawing.atoms.length && !drawing.notes.length} title={L('Vaciar lienzo (se puede deshacer con Ctrl+Z)', 'Clear canvas (undoable with Ctrl+Z)')}>⌫</button></div><div className="canvas-hint">{tool === 'select' ? L('Arrastra para seleccionar · Doble clic en átomo/flecha para editar · Ctrl+K importar', 'Drag to select · Double-click atom/arrow to edit · Ctrl+K import') : tool === 'lasso' ? L('Arrastra a mano alzada para rodear átomos/notas · Shift para sumar', 'Freehand drag around atoms/notes · Shift to add') : tool === 'erase' ? L('Haz clic o mantén pulsado y arrastra para borrar continuamente', 'Click or hold and drag to erase continuously') : tool === 'mirror' ? L(`Mueve el cursor para situar el plano espejo (${mirrorAngle}°) y haz 1 clic para crear el enantiómero · Pulsa R / [ ] o Tab para cambiar ángulo`, `Move cursor to place mirror plane (${mirrorAngle}°) and click once to generate enantiomer · Press R / [ ] or Tab to rotate`) : ORBITAL_KIND_SET.has(tool) ? L(`Haz clic para colocar orbital (${orbitalAngle}°) · Pulsa R / [ ] o Tab para rotar · Doble clic para editar`, `Click to place orbital (${orbitalAngle}°) · Press R / [ ] or Tab to rotate · Double-click to edit`) : tool === 'catalytic_cycle' ? L(`Haz clic donde quieras colocar el ciclo circular · Pulsa R / [ ] para rotar · Esc para cancelar`, `Click where you want to place the circular cycle · Press R / [ ] to rotate · Esc to cancel`) : tool === 'chain' ? (chainStart ? L('2º clic para fijar cadena · Pulsa F / R para alternar cis/trans en el enlace actual · Tab invertir · Esc cancelar', '2nd click to place chain · Press F / R to toggle cis/trans on current bond · Tab flip · Esc cancel') : L('Haz 1er clic para iniciar la cadena alifática (sin mantener pulsado)', '1st click to start aliphatic chain (no need to hold mouse)')) : tool === 'ring' ? L(`Clic para colocar ${trRingName(lang, ringTemplate.name)} (${ringAngle}°) · Pulsa R / Tab o [ ] para rotar`, `Click to place ${trRingName(lang, ringTemplate.name)} (${ringAngle}°) · Press R / Tab or [ ] to rotate`) : L('Haz clic o arrastra en el lienzo para dibujar', 'Click or drag on the canvas to draw')}</div><div className="zoom-controls"><button onClick={() => setZoom((z) => Math.max(25, z - 10))}><Icon name="zoomOut" size={16}/></button><span><EditableNumber lang={lang} value={zoom} min={25} max={300} suffix="%" onChange={setZoom} /></span><button onClick={() => setZoom((z) => Math.min(300, z + 10))}><Icon name="zoomIn" size={16}/></button><button className="fit-btn" title={L('Encuadrar molécula en pantalla', 'Fit molecule to view')} onClick={fitToContent}>↗</button></div></div>
+        </div>}{tool === 'ring' && <button onClick={() => { setRotationInput(String(ringAngle)); setRotationDialog('ring'); }} className={ringAngle !== 0 ? 'active' : ''} title={L(`Ángulo de anillo: ${ringAngle}° (R para +30° · Tab o clic para ángulo personalizado)`, `Ring angle: ${ringAngle}° (R for +30° · Tab or click for custom angle)`)} style={{ width: 'auto', padding: '0 8px', fontSize: 12, fontWeight: 700 }}>↻ {ringAngle}°</button>}{tool === 'mirror' && <button onClick={() => { setRotationInput(String(mirrorAngle)); setRotationDialog('mirror'); }} className="active" title={L(`Ángulo del plano espejo: ${mirrorAngle}° (90° = vertical, 0° = horizontal · R o Tab para cambiar)`, `Mirror plane angle: ${mirrorAngle}° (90° = vertical, 0° = horizontal · R or Tab to change)`)} style={{ width: 'auto', padding: '0 8px', fontSize: 12, fontWeight: 700 }}>🪞 {mirrorAngle}°</button>}{ORBITAL_KIND_SET.has(tool) && <button onClick={() => { setRotationInput(String(orbitalAngle)); setRotationDialog('orbital'); }} className={orbitalAngle !== 0 ? 'active' : ''} title={L(`Ángulo del orbital: ${orbitalAngle}° (R para +30° · Tab o clic para ángulo personalizado)`, `Orbital angle: ${orbitalAngle}° (R for +30° · Tab or click for custom angle)`)} style={{ width: 'auto', padding: '0 8px', fontSize: 12, fontWeight: 700 }}>↻ {orbitalAngle}°</button>}{ARROW_TOOL_SET.has(tool) && <button onClick={() => { setRotationInput(String(arrowAngle)); setRotationDialog('arrow'); }} className={arrowAngle !== 0 ? 'active' : ''} title={L(`Ángulo de flecha: ${arrowAngle}° (R para +30° · Tab o clic para ángulo personalizado)`, `Arrow angle: ${arrowAngle}° (R for +30° · Tab or click for custom angle)`)} style={{ width: 'auto', padding: '0 8px', fontSize: 12, fontWeight: 700 }}>↻ {arrowAngle}°</button>}<button onClick={fitToContent} title={L('Encuadrar molécula en pantalla', 'Fit molecule to view')}>⊞</button><span className="qb-sep"/><button onClick={newProject} disabled={!drawing.atoms.length && !drawing.notes.length} title={L('Vaciar lienzo (se puede deshacer con Ctrl+Z)', 'Clear canvas (undoable with Ctrl+Z)')}>⌫</button></div><div className="canvas-hint">{tool === 'select' ? L('Arrastra para seleccionar · Doble clic en átomo/flecha para editar · Ctrl+K importar', 'Drag to select · Double-click atom/arrow to edit · Ctrl+K import') : tool === 'lasso' ? L('Arrastra a mano alzada para rodear átomos/notas · Shift para sumar', 'Freehand drag around atoms/notes · Shift to add') : tool === 'erase' ? L('Haz clic o mantén pulsado y arrastra para borrar continuamente', 'Click or hold and drag to erase continuously') : tool === 'mirror' ? L(`Mueve el cursor para situar el plano espejo (${mirrorAngle}°) y haz 1 clic para crear el enantiómero · Pulsa R / [ ] o Tab para cambiar ángulo`, `Move cursor to place mirror plane (${mirrorAngle}°) and click once to generate enantiomer · Press R / [ ] or Tab to rotate`) : ORBITAL_KIND_SET.has(tool) ? L(`Haz clic para colocar orbital (${orbitalAngle}°) · Pulsa R / [ ] o Tab para rotar · Doble clic para editar`, `Click to place orbital (${orbitalAngle}°) · Press R / [ ] or Tab to rotate · Double-click to edit`) : tool === 'arc_converge' ? L('Acerca el cursor a cualquier flecha catalítica para imantarla y centrarla en su sentido · F invertir lado · R rotar · Alt libre', 'Hover near any catalytic arc arrow to snap & align in its direction · F flip side · R rotate · Alt free') : tool === 'catalytic_cycle' ? L(`Haz clic donde quieras colocar el ciclo circular · Pulsa R / [ ] para rotar · Esc para cancelar`, `Click where you want to place the circular cycle · Press R / [ ] to rotate · Esc to cancel`) : tool === 'chain' ? (chainStart ? L('2º clic para fijar cadena · Pulsa F / R para alternar cis/trans en el enlace actual · Tab invertir · Esc cancelar', '2nd click to place chain · Press F / R to toggle cis/trans on current bond · Tab flip · Esc cancel') : L('Haz 1er clic para iniciar la cadena alifática (sin mantener pulsado)', '1st click to start aliphatic chain (no need to hold mouse)')) : tool === 'ring' ? L(`Clic para colocar ${trRingName(lang, ringTemplate.name)} (${ringAngle}°) · Pulsa R / Tab o [ ] para rotar`, `Click to place ${trRingName(lang, ringTemplate.name)} (${ringAngle}°) · Press R / Tab or [ ] to rotate`) : L('Haz clic o arrastra en el lienzo para dibujar', 'Click or drag on the canvas to draw')}</div><div className="zoom-controls"><button onClick={() => setZoom((z) => Math.max(25, z - 10))}><Icon name="zoomOut" size={16}/></button><span><EditableNumber lang={lang} value={zoom} min={25} max={300} suffix="%" onChange={setZoom} /></span><button onClick={() => setZoom((z) => Math.min(300, z + 10))}><Icon name="zoomIn" size={16}/></button><button className="fit-btn" title={L('Encuadrar molécula en pantalla', 'Fit molecule to view')} onClick={fitToContent}>↗</button></div></div>
         <div className="bottom-strip"><div className="bottom-status"><span className="status-dot"/> {t('allChangesSaved')} <span className="status-sep">·</span> {drawing.atoms.length} {t('atomsWord')} <span className="status-sep">·</span> {drawing.bonds.length} {t('bondsWord')}</div><div className="bottom-keys"><kbd>V</kbd> {L('Selección', 'Select')} <kbd>Q</kbd> {L('Lazo', 'Lasso')} <kbd>E</kbd> {L('Borrar', 'Erase')} <kbd>Ctrl+K</kbd> {L('Importar', 'Import')} <button className="cheatsheet-trigger" onClick={() => setCheatsheetOpen(true)} title={L('Abrir guía rápida de atajos (? o F1)', 'Open keyboard shortcuts guide (? or F1)')}>{t('shortcutsBtn')}</button></div></div>
       </section>
       <aside className={`rightbar ${panelOpen ? '' : 'panel-collapsed'}`}><div className="panel-heading"><div><span className="eyebrow">{t('molecularAnalysis')}</span><h2>{t('properties')}</h2></div><button className="dots-btn" aria-label={panelOpen ? L('Contraer propiedades', 'Collapse properties') : L('Expandir propiedades', 'Expand properties')} title={panelOpen ? L('Contraer panel', 'Collapse panel') : L('Expandir panel', 'Expand panel')} onClick={() => setPanelOpen((open) => !open)}>{panelOpen ? '›' : '‹'}</button></div>
@@ -4191,7 +4354,7 @@ export default function App() {
     </div></div>}
     {compChemData && <CompChemModal lang={lang} atoms={compChemData.atoms} defaultCharge={compChemData.totalCharge} title={activeTab.name} onClose={() => setCompChemData(null)} onDownload={(filename, content) => { download(filename, content, 'text/plain'); setNotice(L(`Archivo ${filename} descargado`, `Downloaded ${filename}`)); }} onCopy={(content) => { navigator.clipboard?.writeText(content); setNotice(L('Input copiado al portapapeles', 'Input copied to clipboard')); }} />}
     {editingNote && <div className="modal-backdrop" onClick={() => setEditingNote(null)}><div className="dialog" onClick={(e) => e.stopPropagation()}><div className="dialog-head"><div><span className="eyebrow">{L('EDITAR ANOTACIÓN / FLECHA', 'EDIT ANNOTATION / ARROW')}</span><h2>{L('Propiedades del elemento', 'Element properties')}</h2></div><button onClick={() => setEditingNote(null)}>×</button></div>
-      {['arrow', 'equilibrium', 'retro', 'hv_arrow', 'nonrad_arrow', 'dashed_arrow', 'curved', 'fishhook', 'arc_arrow'].includes(editingNote.kind) ? (
+      {['arrow', 'equilibrium', 'retro', 'hv_arrow', 'nonrad_arrow', 'dashed_arrow', 'curved', 'fishhook', 'arc_arrow', 'arc_converge'].includes(editingNote.kind) ? (
         <div className="note-edit-grid">
           <label>{L('Texto superior (reactivos / hν / ISC)', 'Top text (reagents / hν / ISC)')}<input className="text-input" value={editingNote.topText ?? ''} onChange={(e) => setEditingNote({ ...editingNote, topText: e.target.value })} placeholder={L('Ej. Pd(PPh3)4, K2CO3 o hν (365 nm)', 'e.g. Pd(PPh3)4, K2CO3 or hν (365 nm)')} autoFocus/></label>
           <label>{L('Texto inferior (disolvente / T / rendimiento)', 'Bottom text (solvent / T / yield)')}<input className="text-input" value={editingNote.bottomText ?? ''} onChange={(e) => setEditingNote({ ...editingNote, bottomText: e.target.value })} placeholder={L('Ej. THF/H2O, 80 °C, 12 h (92%)', 'e.g. THF/H2O, 80 °C, 12 h (92%)')}/></label>
@@ -4210,6 +4373,12 @@ export default function App() {
             <label>
               <span className="sp-label-row">{L('Largo', 'Length')} <EditableNumber lang={lang} value={editingNote.length ?? 92} min={30} max={360} suffix=" px" onChange={(v) => setEditingNote({ ...editingNote, length: v })} /></span>
               <input type="range" min={36} max={260} step={4} value={Math.min(260, Math.max(36, editingNote.length ?? 92))} onChange={(e) => setEditingNote({ ...editingNote, length: Number(e.target.value) })} />
+            </label>
+          )}
+          {editingNote.kind === 'arc_converge' && (
+            <label className="check-row" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+              <input type="checkbox" checked={Boolean(editingNote.flip)} onChange={(e) => setEditingNote({ ...editingNote, flip: e.target.checked })} />
+              {L('Invertir lado de entrada (interior / exterior)', 'Flip entry side (inner / outer)')}
             </label>
           )}
           <label>
